@@ -47,7 +47,7 @@ class Menu
                     ['Diète et ménage', 'diete.index', [], 'Régimes alimentaires et ménage', 'diète repas ménage', ['diete.*'], ['soin.execute', 'patient.view']],
                     ['Nutrition', 'nutrition.index', [], 'Registre nutritionnel (UNTA, UNTI, UNS)', 'nutrition malnutrition unta unti', ['nutrition.*'], ['soin.execute']],
                     ['Laboratoire', 'labo.index', [], 'Examens demandés et résultats', 'laboratoire examen analyse résultat bon prélèvement', ['labo.*', 'examens.*'], ['labo.view', 'labo.create', 'labo.validate']],
-                    ['Imagerie', 'imagerie.index', [], 'Échographie, radiographie, comptes rendus', 'imagerie échographie radio scanner', ['imagerie.*'], ['labo.view', 'labo.create', 'labo.validate']],
+                    ['Imagerie', 'imagerie.index', [], 'Échographie, radiographie, comptes rendus', 'imagerie échographie radio scanner', ['imagerie.*', 'labo-imagerie.*'], ['labo.view', 'labo.create', 'labo.validate']],
                     ['Bloc opératoire', 'bloc.programme', [], 'Programme opératoire et interventions', 'bloc opération chirurgie intervention acte', ['bloc.*', 'actes.*'], ['patient.view']],
                     ['Maternité', 'maternite.index', [], 'Grossesses, CPN, accouchements', 'maternité grossesse accouchement cpn prénatale', ['maternite.*'], ['patient.view']],
                     ['Dialyse', 'dialyse.index', [], 'Séances de dialyse', 'dialyse rein séance', ['dialyse.*'], ['patient.view']],
@@ -122,6 +122,26 @@ class Menu
         ];
     }
 
+    /**
+     * Le nom de route qui situe l'écran courant dans le menu.
+     *
+     * Laboratoire et imagerie partagent les routes labo.* : une fiche
+     * d'examen d'imagerie se rattache à l'Imagerie, pas au Laboratoire.
+     */
+    public static function routeCourante(): ?string
+    {
+        $nom = request()->route()?->getName();
+        if ($nom && str_starts_with($nom, 'labo.')) {
+            $examen = request()->route('examen');
+            $domaine = is_object($examen) ? $examen->domaine : request()->query('domaine');
+            if ($domaine === 'imagerie') {
+                return 'labo-imagerie.'.substr($nom, 5);
+            }
+        }
+
+        return $nom;
+    }
+
     /** L'agent peut-il ouvrir ce lien ? */
     public static function autorise(?User $user, array $lien): bool
     {
@@ -147,13 +167,14 @@ class Menu
     public static function pour(?User $user): array
     {
         $resultat = [];
+        $courante = self::routeCourante();
         foreach (self::definition() as $cle => $rubrique) {
             $liens = collect($rubrique['liens'])
                 ->filter(fn ($l) => Route::has($l[1]) && self::autorise($user, $l))
                 ->map(fn ($l) => (object) [
                     'libelle' => $l[0], 'route' => $l[1], 'url' => route($l[1], $l[2]),
                     'description' => $l[3], 'mots' => $l[4], 'motifs' => $l[5],
-                    'actif' => request()->routeIs(...$l[5]),
+                    'actif' => $courante !== null && \Illuminate\Support\Str::is($l[5], $courante),
                 ])->values()->all();
             if ($liens !== []) {
                 $resultat[$cle] = [

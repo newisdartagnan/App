@@ -4,7 +4,7 @@
 --}}
 @php
     $routeCourante = request()->route()?->getName();
-    $rattache = \App\Support\Menu::rattachement($routeCourante);
+    $rattache = \App\Support\Menu::rattachement(\App\Support\Menu::routeCourante());
 @endphp
 @if($rattache && $routeCourante !== 'dashboard')
 <nav class="fil-ariane mb-4 flex flex-wrap items-center gap-1 text-sm text-gray-600 dpi-sans-impression" aria-label="Fil d'Ariane">
