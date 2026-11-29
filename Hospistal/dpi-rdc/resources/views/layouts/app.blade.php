@@ -102,6 +102,7 @@
             Vous ne pouvez rien faire dans le système, vous ne disposez d'aucun rôle ni d'aucune permission. Demandez à l'administrateur de vous attribuer un rôle.
         </div>
         @endif
+        @include('partials.fil-ariane')
         <div class="max-w-7xl mx-auto dpi-sans-impression">@include('partials._flash')</div>
         @endauth
         @yield('content')

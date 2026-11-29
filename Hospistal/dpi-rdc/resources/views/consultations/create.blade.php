@@ -99,6 +99,49 @@
                 propose le libellé et son code CIM-11. Ce qui n'y figure pas
                 s'écrit librement : le dossier le garde tel quel.
             </p>
+            {{-- Aide au diagnostic de l'assistant local : il lit l'histoire de
+                 la maladie et l'examen, propose des pistes ; le médecin choisit. --}}
+            <div class="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p class="text-sm text-indigo-900">💡 L'assistant peut proposer des diagnostics à partir de l'histoire de la maladie et de l'examen (calcul local, sans Internet).</p>
+                    <button type="button" id="btn-suggerer" data-url="{{ route('assistant.diagnostics') }}"
+                            class="min-h-[40px] px-4 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-sm font-semibold">Suggérer des diagnostics</button>
+                </div>
+                <div id="suggestions-diag" class="mt-2 space-y-2 text-sm" aria-live="polite"></div>
+            </div>
+            <script>
+            (function () {
+                var btn = document.getElementById('btn-suggerer'), zone = document.getElementById('suggestions-diag');
+                if (!btn) return;
+                function echapper(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; }
+                btn.addEventListener('click', function () {
+                    var texte = ['histoire_maladie', 'examen_general', 'conclusion'].map(function (id) { var el = document.getElementById(id); return el ? el.value : ''; }).join(' ');
+                    zone.innerHTML = '<p class="text-indigo-800">Analyse…</p>';
+                    fetch(btn.dataset.url, { method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+                        body: JSON.stringify({ texte: texte }) })
+                        .then(function (r) { return r.json(); })
+                        .then(function (d) {
+                            if (!d.suggestions || !d.suggestions.length) { zone.innerHTML = '<p class="text-gray-600">Aucune piste : décrivez davantage les signes (fièvre, toux, diarrhée…).</p>'; return; }
+                            zone.innerHTML = '';
+                            d.suggestions.forEach(function (s) {
+                                var ligne = document.createElement('div');
+                                ligne.className = 'flex flex-wrap items-center justify-between gap-2 bg-white border rounded-lg px-3 py-2';
+                                ligne.innerHTML = '<span>' + (s.alerte ? '⚠️ ' : '') + '<strong>' + echapper(s.libelle) + '</strong> (' + echapper(s.code) + ')<span class="block text-xs text-gray-600">Signes : ' + echapper(s.signes.join(', ')) + ' — À faire : ' + echapper(s.examens) + '</span></span>';
+                                var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Utiliser';
+                                b.className = 'min-h-[36px] px-3 rounded-lg border border-indigo-300 text-indigo-800 text-xs font-semibold hover:bg-indigo-50';
+                                b.addEventListener('click', function () {
+                                    for (var i = 0; i < 3; i++) { var c = document.getElementById('diag-lib-' + i); if (c && !c.value.trim()) { c.value = s.libelle + ' (' + s.code + ')'; c.focus(); return; } }
+                                    alert('Les trois diagnostics sont déjà remplis.');
+                                });
+                                ligne.appendChild(b); zone.appendChild(ligne);
+                            });
+                            zone.insertAdjacentHTML('beforeend', '<p class="text-xs text-gray-600">Des pistes, pas un diagnostic : l\'examen clinique et les résultats tranchent.</p>');
+                        })
+                        .catch(function () { zone.innerHTML = '<p class="text-red-700">Le serveur ne répond pas.</p>'; });
+                });
+            })();
+            </script>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 @for($i = 0; $i < 3; $i++)
                 <div class="border rounded-lg p-3 {{ $i === 0 ? 'border-blue-300 bg-blue-50/40' : 'border-gray-200' }}">

@@ -572,7 +572,9 @@ class AcomptesForfaitsFileTest extends TestCase
 
         $html = $this->get(route('visites.consulter', $visite))->assertOk()->getContent();
 
-        $hospitalisation = strpos($html, 'Hospitalisation<span');
+        // Le volet « Hospitalisation » fait désormais partie de la rubrique
+        // « Soins » : une consultation ne doit pas l'allumer.
+        $hospitalisation = strpos($html, 'Soins<span');
         $this->assertNotFalse($hospitalisation);
         $this->assertStringNotContainsString('est-actif', substr($html, $hospitalisation - 160, 160));
     }
