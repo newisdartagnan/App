@@ -182,10 +182,14 @@
 
         @if($errors->has('allergie'))
         <div class="mt-4 bg-red-50 border-2 border-red-400 rounded-lg px-4 py-3">
-            <p class="font-bold text-red-800 text-sm mb-2">Prescription bloquée : allergie connue au produit</p>
+            <p class="font-bold text-red-800 text-sm mb-1">Prescription bloquée : alerte de sécurité (allergie connue, interaction, grossesse ou doublon)</p>
+            <ul class="list-disc list-inside text-sm text-red-800 mb-2">
+                @foreach($errors->get('allergie') as $alerteSecurite)<li>{{ $alerteSecurite }}</li>@endforeach
+            </ul>
+            <p class="text-xs text-red-700 mb-2">Contrôle fait par l'assistant local de l'établissement, sans Internet.</p>
             <label class="flex items-start gap-2 text-sm text-red-800">
                 <input type="checkbox" name="confirmer_allergie" value="1" required class="mt-0.5 rounded">
-                <span>Je confirme prescrire malgré l'allergie connue, en connaissance de cause.</span>
+                <span>Je confirme prescrire malgré ces alertes, en connaissance de cause.</span>
             </label>
         </div>
         @endif

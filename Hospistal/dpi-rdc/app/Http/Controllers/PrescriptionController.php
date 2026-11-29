@@ -92,23 +92,21 @@ class PrescriptionController extends Controller
             }
         }
 
-        // Une allergie connue au produit doit être confirmée explicitement.
-        $alertes = app(DossierMedicalService::class)->alertesAllergie(
+        // Contrôle local de l'ordonnance (allergies connues, interactions
+        // majeures, grossesse en cours, doublons) : toute alerte doit être
+        // confirmée explicitement. Aucune donnée ne quitte le serveur.
+        $alertes = app(\App\Services\AideCliniqueService::class)->controlerPrescription(
             $consultation->visit->patient,
-            $lignes->pluck('medicament_id')->filter()->all()
+            $lignes->pluck('medicament_id')->filter()->values()->all()
         );
 
         if ($alertes !== [] && ! $request->boolean('confirmer_allergie')) {
-            $messages = array_map(
-                fn ($a) => "{$a['medicament']} — allergie connue : {$a['allergie']}"
-                    .($a['severite'] ? " ({$a['severite']})" : ''),
-                $alertes
-            );
-
             return back()
-                ->withErrors(['allergie' => $messages])
+                ->withErrors(['allergie' => array_column($alertes, 'message')])
                 ->withInput()
-                ->with('error', 'Allergie connue au produit prescrit — confirmez pour passer outre.');
+                ->with('error', collect($alertes)->contains('type', 'allergie')
+                    ? 'Allergie connue au produit prescrit — confirmez pour passer outre.'
+                    : 'Alerte de sécurité sur l\'ordonnance — vérifiez puis confirmez pour passer outre.');
         }
 
         $officine = Officine::pourVisite($consultation->visit);

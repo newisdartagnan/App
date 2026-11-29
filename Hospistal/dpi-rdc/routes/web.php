@@ -4,6 +4,7 @@ use App\Http\Controllers\AcompteController;
 use App\Http\Controllers\ActeCliniqueController;
 use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AmbulanceController;
+use App\Http\Controllers\AssistantController;
 use App\Http\Controllers\ApparenceController;
 use App\Http\Controllers\AssuranceController;
 use App\Http\Controllers\Auth\LoginController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\RapportController;
 use App\Http\Controllers\RechercheController;
 use App\Http\Controllers\RecouvrementController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\RubriqueController;
 use App\Http\Controllers\ServiceHospitalierController;
 use App\Http\Controllers\TacheController;
 use App\Http\Controllers\StatistiqueController;
@@ -79,6 +81,14 @@ Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Rubriques du menu (page d'ensemble de chacune)
+    Route::get('/rubriques/{rubrique}', [RubriqueController::class, 'show'])->name('rubriques.show');
+
+    // Assistant intégré — local, sans Internet
+    Route::get('/assistant', [AssistantController::class, 'index'])->name('assistant.index');
+    Route::post('/assistant', [AssistantController::class, 'demander'])->name('assistant.demander');
+    Route::post('/assistant/diagnostics', [AssistantController::class, 'diagnostics'])->name('assistant.diagnostics');
 
     // Mes tâches : le travail de chaque poste, rafraîchi seul (avec bip).
     Route::get('/taches', [TacheController::class, 'index'])->name('taches.index');
