@@ -60,7 +60,7 @@ class AssistantService
             '« Où enregistrer un nouveau patient ? » — je vous indique l\'écran',
             '« Combien de lits libres ? », « combien de consultations aujourd\'hui ? »',
             '« Patient KABONGO » ou « dossier PAT-2026-000001 »',
-            '« Stock de paracétamol », « ruptures », « produits périmés »',
+            '« Y a-t-il du paracétamol pour enfant ? », « ruptures », « produits périmés »',
             '« Fièvre, frissons et céphalées » — je propose des diagnostics à vérifier',
         ], [], 'presentation');
     }
@@ -134,7 +134,10 @@ class AssistantService
         $rupture = preg_match('/\b(rupture|ruptures|manque|manquent|epuise)\b/', $q);
         $perime = preg_match('/\b(perime|perimes|peremption|expire|expirent)\b/', $q);
         $produit = preg_match('/\bstock\s+(de |du |des |d )?(.{3,})$/', $q, $m) ? trim($m[2]) : null;
-        if (! $rupture && ! $perime && ! $produit) {
+        // « Y a-t-il du paracétamol ? », « avez-vous de l'amoxicilline
+        // sirop ? » : un produit du catalogue nommé dans la question suffit.
+        $nommes = $produit ? collect() : $this->produitsNommes($q);
+        if (! $rupture && ! $perime && ! $produit && $nommes->isEmpty()) {
             return null;
         }
         if (! ($user->can('stock.view') || $user->can('depot.manage') || $user->can('dispensation.execute') || $user->hasAnyRole(['super_admin', 'directeur']))) {
@@ -161,25 +164,110 @@ class AssistantService
 
         // Comparaison sans accents ni majuscules : « paracetamol » trouve
         // « Paracétamol ».
-        $mots = array_values(array_filter(explode(' ', $produit), fn ($w) => strlen($w) >= 3));
-        $medicaments = Medicament::orderBy('denomination_commune')->get()
-            ->filter(function ($m) use ($mots) {
-                $nom = AideCliniqueService::normaliser($m->denomination_commune.' '.($m->nom_commercial ?? ''));
+        if ($produit) {
+            $mots = array_values(array_filter(explode(' ', $produit), fn ($w) => strlen($w) >= 3 && ! in_array($w, self::MOTS_PEDIATRIQUES, true)));
+            $medicaments = Medicament::orderBy('denomination_commune')->get()
+                ->filter(function ($m) use ($mots) {
+                    $nom = AideCliniqueService::normaliser($m->denomination_commune.' '.($m->nom_commercial ?? ''));
 
-                return collect($mots)->contains(fn ($mot) => str_contains($nom, $mot));
-            })->take(8)->values();
+                    return collect($mots)->contains(fn ($mot) => str_contains($nom, $mot));
+                })->values();
+        } else {
+            $medicaments = $nommes;
+        }
         if ($medicaments->isEmpty()) {
             return $this->reponse("Aucun produit ne correspond à « {$produit} ».", [], $this->lienSi('pharmacie.medicaments', 'Catalogue des produits'), 'stock');
         }
-        $lignes = $medicaments->map(function ($m) {
+
+        $nomProduit = mb_strtolower(trim($medicaments->first()->denomination_commune));
+        // « du paracétamol », « de l'amoxicilline »
+        $duProduit = (preg_match('/^[aeiouyhâàéèêîïôûœ]/u', $nomProduit) ? "de l'" : 'du ').$nomProduit;
+        $stockDe = function ($m) {
             $parOfficine = StockMedicament::with('officine')->where('medicament_id', $m->id)->where('quantite_disponible', '>', 0)->get()
                 ->groupBy(fn ($s) => $s->officine?->nom ?? 'Sans officine')->map(fn ($g) => $g->sum('quantite_disponible') + 0);
-            $total = $parOfficine->sum();
 
-            return trim($m->denomination_commune.' '.$m->dosage).' : '.($total > 0 ? $total.' en stock ('.$parOfficine->map(fn ($n, $o) => "$o : $n")->implode(', ').')' : 'aucun stock');
-        })->all();
+            return ['total' => $parOfficine->sum(), 'detail' => $parOfficine->map(fn ($n, $o) => "$o : $n")->implode(', ')];
+        };
+        $ligne = function ($m) use ($stockDe) {
+            $st = $stockDe($m);
 
-        return $this->reponse('Stock disponible :', $lignes, $this->lienSi('grand-depot.tableau', 'Tableau du grand dépôt'), 'stock');
+            return $this->libelleProduit($m).' : '.($st['total'] > 0 ? $st['total'].' en stock ('.$st['detail'].')' : 'aucun stock');
+        };
+        $lien = $this->lienSi('grand-depot.tableau', 'Tableau du grand dépôt');
+
+        // Une forme pour enfant demandée : sirop, suspension, suppositoire,
+        // sachet, gouttes, ou un dosage pédiatrique.
+        if (preg_match('/\b('.implode('|', self::MOTS_PEDIATRIQUES).')\b/', $q)) {
+            $pediatriques = $medicaments->filter(fn ($m) => $this->estPediatrique($m))->values();
+            $disponibles = $pediatriques->filter(fn ($m) => $stockDe($m)['total'] > 0)->values();
+            if ($disponibles->isNotEmpty()) {
+                return $this->reponse("Oui, il y a {$duProduit} sous une forme pour enfant :", $disponibles->map($ligne)->all(), $lien, 'stock');
+            }
+            $autres = $medicaments->reject(fn ($m) => $this->estPediatrique($m))->filter(fn ($m) => $stockDe($m)['total'] > 0)->values();
+            $texte = $pediatriques->isEmpty()
+                ? "Non : le catalogue ne contient aucune forme pour enfant {$duProduit} (sirop, suspension, suppositoire, sachet, gouttes)."
+                : "Non : la forme pour enfant {$duProduit} est en rupture de stock.";
+            $lignes = $pediatriques->map($ligne)->all();
+            if ($autres->isNotEmpty()) {
+                $lignes[] = 'Autres formes disponibles (à adapter au poids de l\'enfant, sur avis médical) :';
+                $lignes = array_merge($lignes, $autres->map($ligne)->all());
+            }
+
+            return $this->reponse($texte, $lignes, $lien, 'stock');
+        }
+
+        $enStock = $medicaments->filter(fn ($m) => $stockDe($m)['total'] > 0);
+        $texte = $enStock->isNotEmpty() ? "Oui, il y a {$duProduit} en stock :" : "Non, il n'y a plus {$duProduit} en stock.";
+
+        return $this->reponse($produit ? 'Stock disponible :' : $texte, $medicaments->take(8)->map($ligne)->all(), $lien, 'stock');
+    }
+
+    /** Mots qui signalent une forme pédiatrique demandée. */
+    public const MOTS_PEDIATRIQUES = ['enfant', 'enfants', 'pediatrique', 'pediatriques', 'nourrisson', 'nourrissons', 'bebe', 'bebes', 'bambin'];
+
+    private function estPediatrique(Medicament $m): bool
+    {
+        $nom = AideCliniqueService::normaliser($m->denomination_commune.' '.($m->nom_commercial ?? '').' '.($m->dosage ?? ''));
+        if (in_array($m->forme, ['sirop', 'suppositoire', 'sachet'], true)
+            || preg_match('/\b(enfant|pediatrique|nourrisson|bebe|sirop|suspension|goutte|gouttes|sachet|suppositoire)\b/', $nom)) {
+            return true;
+        }
+        // Dosage pédiatrique usuel : 250 mg ou moins par unité, ou « / 5 ml ».
+        if (preg_match('/(\d+)\s*mg/', $nom, $d) && (int) $d[1] <= 250) {
+            return true;
+        }
+
+        return (bool) preg_match('/5\s*ml/', $nom);
+    }
+
+    private function libelleProduit(Medicament $m): string
+    {
+        $formes = ['comprime' => 'comprimé', 'gelule' => 'gélule', 'sirop' => 'sirop', 'injectable' => 'injectable', 'pommade' => 'pommade',
+            'creme' => 'crème', 'suppositoire' => 'suppositoire', 'collyre' => 'collyre', 'sachet' => 'sachet', 'autre' => ''];
+
+        return trim($m->denomination_commune.' '.$m->dosage.' '.($formes[$m->forme] ?? ''));
+    }
+
+    /**
+     * Produits du catalogue nommés dans la question : la dénomination
+     * commune (premier mot significatif) ou le nom commercial y figure.
+     */
+    private function produitsNommes(string $q): \Illuminate\Support\Collection
+    {
+        $mots = array_filter(explode(' ', $q), fn ($w) => strlen($w) >= 5);
+        if ($mots === []) {
+            return collect();
+        }
+
+        return Medicament::where('est_actif', true)->orderBy('denomination_commune')->get()
+            ->filter(function ($m) use ($mots) {
+                $cles = array_filter(array_merge(
+                    explode(' ', AideCliniqueService::normaliser($m->denomination_commune)),
+                    explode(' ', AideCliniqueService::normaliser((string) $m->nom_commercial))
+                ), fn ($w) => strlen($w) >= 5);
+
+                return array_intersect($mots, $cles) !== [];
+            })->values();
     }
 
     private function chiffres(User $user, string $q): ?array
