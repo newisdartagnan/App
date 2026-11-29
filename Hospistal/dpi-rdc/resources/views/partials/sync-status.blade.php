@@ -8,6 +8,6 @@
     @if ($isLocalMode)
         <span class="inline-block px-2 py-1 bg-blue-600 rounded text-white">Mode local</span>
     @else
-        <span class="inline-block px-2 py-1 bg-amber-600 rounded text-white">Sync central</span>
+        <span class="inline-block px-2 py-1 bg-amber-600 rounded text-white">Synchronisation centrale</span>
     @endif
 </div>

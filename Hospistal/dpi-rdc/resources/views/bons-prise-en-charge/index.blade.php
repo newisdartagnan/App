@@ -125,7 +125,7 @@
                                     <label for="m-{{ $bon->id }}" class="sr-only">Motif d'annulation</label>
                                     <input id="m-{{ $bon->id }}" name="motif" required minlength="3" placeholder="Motif"
                                            class="border border-gray-300 rounded px-2 py-1 text-xs w-36">
-                                    <button class="text-xs bg-red-700 text-white rounded px-2 py-1">OK</button>
+                                    <button class="text-xs bg-red-700 text-white rounded px-2 py-1">Valider</button>
                                 </form>
                             </details>
                             @endif

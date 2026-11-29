@@ -241,7 +241,7 @@ class DossierAdministratifEtCatalogueTest extends TestCase
 
         $this->get(route('catalogue.services.index'))->assertOk()->assertSee('Soins intensifs');
         $this->get(route('catalogue.lits.index'))->assertOk()->assertSee('SI-01')->assertSee('Salle A');
-        $this->get(route('dashboard'))->assertSee('Locaux de services')->assertSee(route('catalogue.locaux.create'), false);
+        $this->get(route('dashboard'))->assertSee('Services et locaux')->assertSee(route('catalogue.services.create'), false);
     }
 
     public function test_ambulance_sortie_et_retour(): void

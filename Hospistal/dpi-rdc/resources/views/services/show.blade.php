@@ -147,7 +147,7 @@
                                     <option value="{{ $val }}" @selected($lit->statut === $val)>{{ $lib }}</option>
                                     @endforeach
                                 </select>
-                                <button class="text-xs border border-blue-300 text-blue-700 rounded px-2 py-1 hover:bg-blue-50">OK</button>
+                                <button class="text-xs border border-blue-300 text-blue-700 rounded px-2 py-1 hover:bg-blue-50">Valider</button>
                             </form>
                             @endif
                         </td>

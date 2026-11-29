@@ -37,7 +37,7 @@
                     @endif
                     @if(in_array($d->statut, ['en_attente', 'approuvee'], true) && $peutValider)
                     <details class="inline-block ml-2"><summary class="text-xs text-red-700 cursor-pointer">Rejeter</summary>
-                        <form method="POST" action="{{ route('finance.depenses.rejeter', $d) }}" class="mt-1 flex gap-1">@csrf<label class="sr-only" for="rj-{{ $d->id }}">Motif</label><input id="rj-{{ $d->id }}" name="motif_rejet" required placeholder="Motif" class="border rounded px-2 text-xs min-h-[32px]"><button class="text-xs px-2 bg-red-700 text-white rounded">OK</button></form></details>
+                        <form method="POST" action="{{ route('finance.depenses.rejeter', $d) }}" class="mt-1 flex gap-1">@csrf<label class="sr-only" for="rj-{{ $d->id }}">Motif</label><input id="rj-{{ $d->id }}" name="motif_rejet" required placeholder="Motif" class="border rounded px-2 text-xs min-h-[32px]"><button class="text-xs px-2 bg-red-700 text-white rounded">Valider</button></form></details>
                     @endif
                     @if($d->statut === 'approuvee' && $peutPayer)
                     <form method="POST" action="{{ route('finance.depenses.payer', $d) }}" class="mt-1 flex gap-1">@csrf

@@ -159,3 +159,20 @@ if ('serviceWorker' in navigator) {
         }
     }
 }
+
+/*
+ * Livewire demande en anglais s'il faut recharger une page expirée. On pose
+ * la question en français, comme tout le reste de l'application.
+ */
+document.addEventListener('livewire:init', () => {
+    window.Livewire?.hook('request', ({ fail }) => {
+        fail(({ status, preventDefault }) => {
+            if (status === 419) {
+                preventDefault();
+                if (window.confirm('Cette page a expiré (session trop ancienne). Voulez-vous la recharger ?')) {
+                    window.location.reload();
+                }
+            }
+        });
+    });
+});
