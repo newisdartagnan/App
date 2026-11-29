@@ -129,4 +129,32 @@ class AssistantLocalTest extends TestCase
         }
         Http::assertNothingSent();
     }
+
+    public function test_question_de_stock_posee_naturellement_et_forme_pour_enfant(): void
+    {
+        $etab = Establishment::value('id');
+        $depot = \App\Models\Officine::where('type', 'depot_central')->firstOrFail();
+        $cp = Medicament::create(['establishment_id' => $etab, 'denomination_commune' => 'Ibuprofène TEST', 'dosage' => '400 mg', 'forme' => 'comprime', 'est_actif' => true]);
+        $service = app(\App\Services\GrandDepotService::class);
+        $service->entrerEnStock($depot, $cp->id, 100, 'L1', null, 50, null, 'Init', 'Test');
+
+        // Seulement des comprimés : non, mais les autres formes sont indiquées.
+        $r = $this->demander('Y a t-il du ibuprofène TEST pour enfant?');
+        $this->assertSame('stock', $r['type']);
+        $this->assertStringStartsWith('Non', $r['texte']);
+        $this->assertStringContainsString('Autres formes disponibles', implode(' ', $r['lignes']));
+
+        // Un sirop en stock : oui.
+        $sirop = Medicament::create(['establishment_id' => $etab, 'denomination_commune' => 'Ibuprofène TEST', 'dosage' => '100 mg/5 ml', 'forme' => 'sirop', 'est_actif' => true]);
+        $service->entrerEnStock($depot, $sirop->id, 12, 'S1', null, 900, null, 'Init', 'Test');
+        $r = $this->demander('Y a t-il du ibuprofène TEST pour enfant?');
+        $this->assertStringStartsWith('Oui', $r['texte']);
+        $this->assertStringContainsString('sirop', $r['lignes'][0]);
+        $this->assertStringNotContainsString('400 mg', implode(' ', $r['lignes']));
+
+        // Autres tournures, et l'article « de l' » devant une voyelle.
+        $amox = Medicament::create(['establishment_id' => $etab, 'denomination_commune' => 'Amoxicilline TEST', 'dosage' => '500 mg', 'forme' => 'gelule', 'est_actif' => true]);
+        $this->assertStringContainsString("de l'amoxicilline", $this->demander('Avez-vous de l amoxicilline TEST ?')['texte']);
+        $this->assertStringStartsWith('Oui', $this->demander('Est-ce qu il reste du ibuprofene ?')['texte']);
+    }
 }
