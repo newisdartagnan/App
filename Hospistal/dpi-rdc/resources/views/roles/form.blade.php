@@ -37,7 +37,7 @@
             <div class="grid md:grid-cols-2 gap-4">
             @foreach($permissions as $groupe => $liste)
                 <fieldset class="border rounded-lg p-3">
-                    <legend class="px-1 text-sm font-semibold text-blue-800">{{ ucfirst($groupe) }}</legend>
+                    <legend class="px-1 text-sm font-semibold text-blue-800">{{ \App\Http\Controllers\RoleController::GROUPES[$groupe] ?? ucfirst($groupe) }}</legend>
                     @foreach($liste as $nom => $description)
                     <label class="flex items-start gap-2 py-1 text-sm cursor-pointer">
                         <input type="checkbox" name="permissions[]" value="{{ $nom }}" class="mt-1 h-4 w-4" @checked(in_array($nom, old('permissions', $cochees), true))>

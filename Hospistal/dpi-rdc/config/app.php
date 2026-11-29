@@ -65,7 +65,10 @@ return [
     |
     */
 
-    'timezone' => 'UTC',
+    // Heure de Kinshasa (UTC+1, pas d'heure d'été). Un établissement de
+    // l'Est (Lubumbashi, Goma, Bukavu : UTC+2) règle APP_TIMEZONE dans son
+    // .env, par exemple Africa/Lubumbashi.
+    'timezone' => env('APP_TIMEZONE', 'Africa/Kinshasa'),
 
     /*
     |--------------------------------------------------------------------------

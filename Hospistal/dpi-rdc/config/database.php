@@ -96,6 +96,9 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'search_path' => 'public',
+            // La session PostgreSQL suit l'heure de l'application : un
+            // now() écrit côté base tombe à la même heure que côté PHP.
+            'timezone' => env('APP_TIMEZONE', 'Africa/Kinshasa'),
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 

@@ -91,7 +91,9 @@ class TachesEtAccesRapidesTest extends TestCase
         $this->get(route('dashboard'))
             ->assertOk()
             ->assertSee('Accès rapides')
-            ->assertSee('Mes tâches')
+            ->assertSee('Ce qui vous attend')
+            ->assertSee('Ouvrir mes tâches')
+            ->assertSee('Accueil et patients')
             ->assertSee('Patients')
             ->assertSee(route('patients.create'), false)
             ->assertSee($service->nom);
@@ -104,8 +106,9 @@ class TachesEtAccesRapidesTest extends TestCase
 
         $this->actingAs($caissier)->get(route('dashboard'))
             ->assertOk()
-            ->assertDontSee('Utilisateurs')
-            ->assertDontSee('Maintenance');
+            ->assertSee('Caisse et finances')
+            ->assertDontSee(route('utilisateurs.index'), false)
+            ->assertDontSee(route('maintenance.index'), false);
     }
 
     public function test_la_liste_des_patients_montre_le_dernier_episode_et_filtre(): void
@@ -188,5 +191,28 @@ class TachesEtAccesRapidesTest extends TestCase
 
         $this->actingAs($sansRole)->get(route('taches.index'))
             ->assertOk()->assertSee('Aucune tâche');
+    }
+
+    public function test_l_horloge_et_les_dates_sont_a_l_heure_de_kinshasa(): void
+    {
+        $this->assertSame('Africa/Kinshasa', config('app.timezone'));
+        $this->assertSame(3600, now()->getOffset());
+        // La session PostgreSQL suit le même fuseau.
+        $this->assertSame('Africa/Kinshasa', \Illuminate\Support\Facades\DB::selectOne('show timezone')->TimeZone);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-29 09:00:00', 'UTC'));
+        $this->get(route('dashboard'))->assertOk()->assertSee('10:00')->assertSee('dimanche 29 novembre 2026')->assertSee('Heure de Kinshasa');
+    }
+
+    public function test_aucune_chaine_anglaise_dans_la_pagination_ni_les_erreurs(): void
+    {
+        for ($i = 0; $i < 25; $i++) {
+            $this->patient('PAGINE'.$i);
+        }
+        $this->get(route('patients.index'))->assertOk()
+            ->assertSee('Suivant')->assertSee('résultats')
+            ->assertDontSee('pagination.next')->assertDontSee('Showing')->assertDontSee('results');
+
+        $this->get('/une-page-qui-n-existe-pas')->assertNotFound()->assertSee('Page introuvable')->assertDontSee('Not Found');
     }
 }

@@ -204,7 +204,7 @@ class RolesCompteMaintenanceTest extends TestCase
     public function test_acces_rapides_de_l_administrateur_montre_roles_et_maintenance(): void
     {
         $this->get(route('dashboard'))->assertOk()
-            ->assertSee('Rôles d\'utilisateurs')->assertSee(route('roles.create'), false)
+            ->assertSee('Administration')->assertSee(route('roles.create'), false)
             ->assertSee('Maintenance')->assertSee(route('maintenance.index'), false);
     }
 }

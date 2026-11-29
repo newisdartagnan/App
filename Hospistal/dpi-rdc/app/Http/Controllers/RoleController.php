@@ -24,6 +24,16 @@ class RoleController extends Controller
 {
     public const SEPARATEUR = '\\';
 
+    /** Intitulé français de chaque famille de permissions. */
+    public const GROUPES = [
+        'patient' => 'Patients', 'consultation' => 'Consultations', 'prescription' => 'Prescriptions',
+        'dispensation' => 'Distribution des produits', 'stock' => 'Stock', 'facture' => 'Facturation',
+        'paiement' => 'Encaissements', 'rapport' => 'Rapports', 'sync' => 'Synchronisation',
+        'user' => 'Utilisateurs et rôles', 'settings' => 'Paramétrage', 'labo' => 'Laboratoire et imagerie',
+        'soin' => 'Soins', 'maintenance' => 'Maintenance', 'ambulance' => 'Ambulances',
+        'depot' => 'Grand dépôt', 'finance' => 'Gestion financière',
+    ];
+
     public function index(): View
     {
         $this->autoriser();
