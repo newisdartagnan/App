@@ -26,9 +26,9 @@ class DashboardController extends Controller
         $peut = fn (string ...$droits) => $admin || collect($droits)->contains(fn ($d) => $user->can($d));
 
         $stats = [
-            'consultations' => Visit::whereDate('date_entree', today())->where('type', 'consultation_externe')->count(),
-            'urgences' => Visit::whereDate('date_entree', today())->where('type', 'urgence')->count(),
-            'admissions' => Visit::whereDate('date_entree', today())->count(),
+            'consultations' => Visit::whereJour('date_entree', today())->where('type', 'consultation_externe')->count(),
+            'urgences' => Visit::whereJour('date_entree', today())->where('type', 'urgence')->count(),
+            'admissions' => Visit::whereJour('date_entree', today())->count(),
             'lits_occupes' => Lit::where('is_active', true)->where('statut', 'occupe')->count(),
             'lits_total' => Lit::where('is_active', true)->count(),
         ];

@@ -18,6 +18,8 @@ services:
       ESTABLISHMENT_NAME: ${ESTABLISHMENT_NAME}
       CENTRAL_API_URL: ${CENTRAL_API_URL}
       CENTRAL_SYNC_TOKEN: ${CENTRAL_SYNC_TOKEN}
+      # Nombre de processus PHP simultanés (voir docker/php/zz-dpi-pool.conf).
+      PHP_FPM_MAX_CHILDREN: ${PHP_FPM_MAX_CHILDREN:-24}
     volumes:
       - ./app:/var/www/app
       - ./routes:/var/www/routes
@@ -47,6 +49,20 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Mémoire de travail de PostgreSQL : les valeurs par défaut visent une
+    # machine minuscule (128 Mo de cache). Ajustables dans le .env.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
     ports:
       # La base du conteneur est publiée sur le poste, hors du 5432 : un
       # PostgreSQL déjà installé sous Windows garde son port habituel, et

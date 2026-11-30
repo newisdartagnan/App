@@ -285,16 +285,16 @@ class AssistantService
             $lignes[] = "{$libres} lit(s) libre(s), {$occupes} occupé(s) sur ".Lit::where('is_active', true)->count().'.';
         }
         if (preg_match('/\bconsultation/', $q)) {
-            $lignes[] = Visit::whereDate('date_entree', $aujourdhui)->where('type', 'consultation_externe')->count().' consultation(s) externe(s) aujourd\'hui.';
+            $lignes[] = Visit::whereJour('date_entree', $aujourdhui)->where('type', 'consultation_externe')->count().' consultation(s) externe(s) aujourd\'hui.';
         }
         if (preg_match('/\burgence/', $q)) {
-            $lignes[] = Visit::whereDate('date_entree', $aujourdhui)->where('type', 'urgence')->count().' patient(s) aux urgences aujourd\'hui.';
+            $lignes[] = Visit::whereJour('date_entree', $aujourdhui)->where('type', 'urgence')->count().' patient(s) aux urgences aujourd\'hui.';
         }
         if (preg_match('/\b(hospitalise|hospitalises|hospitalisation|admis)\b/', $q)) {
             $lignes[] = Visit::where('type', 'hospitalisation')->whereIn('statut', ['en_attente', 'en_cours'])->count().' patient(s) hospitalisé(s) en ce moment.';
         }
         if (preg_match('/\bpatient/', $q) && $lignes === []) {
-            $lignes[] = Patient::whereDate('created_at', $aujourdhui)->count().' nouveau(x) patient(s) enregistré(s) aujourd\'hui, '.Patient::count().' dossiers au total.';
+            $lignes[] = Patient::whereJour('created_at', $aujourdhui)->count().' nouveau(x) patient(s) enregistré(s) aujourd\'hui, '.Patient::count().' dossiers au total.';
         }
         if (preg_match('/\b(examen|examens|labo|laboratoire)\b/', $q)) {
             $lignes[] = ExamenLaboratoire::whereIn('statut', TacheService::EXAMEN_EN_ATTENTE)->count().' examen(s) en attente de résultat.';
@@ -308,7 +308,7 @@ class AssistantService
         }
         if (preg_match('/\b(recette|recettes|encaisse|encaissement|argent|caisse)\b/', $q)) {
             if ($admin || $user->can('rapport.financier.view') || $user->can('finance.view')) {
-                $lignes[] = 'Recette du jour : '.app(DeviseService::class)->formater((float) Paiement::whereDate('date_paiement', $aujourdhui)->sum('montant_cdf'), 'CDF').'.';
+                $lignes[] = 'Recette du jour : '.app(DeviseService::class)->formater((float) Paiement::whereJour('date_paiement', $aujourdhui)->sum('montant_cdf'), 'CDF').'.';
             } else {
                 $lignes[] = 'La recette n\'est visible que de la direction et de la facturation.';
             }

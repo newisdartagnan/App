@@ -195,7 +195,7 @@ class LaboratoireController extends Controller
         $examens = ExamenLaboratoire::with(['resultats.typeExamen', 'prescripteur', 'laborantin'])
             ->where('patient_id', $patient->id)
             ->where('domaine', $domaine)
-            ->whereDate('date_prescription', $date)
+            ->whereJour('date_prescription', $date)
             ->orderBy('date_prescription')
             ->get();
 
@@ -219,7 +219,7 @@ class LaboratoireController extends Controller
             'prescripteur', 'laborantin',
         ])
             ->where('domaine', $domaine)
-            ->whereDate('date_prescription', $date)
+            ->whereJour('date_prescription', $date)
             ->orderBy('date_prescription')
             ->get();
 

@@ -70,6 +70,9 @@ class GenererVolume extends Command
                 FROM generate_series(1, ?) g", [$etab, $jours, $nbPatients]);
 
             $this->line('Visites…');
+            // Tables de travail : supprimées explicitement, car ON COMMIT ne
+            // joue pas quand la commande tourne dans une transaction englobante.
+            DB::statement('DROP TABLE IF EXISTS _vol_patients, _vol_visites');
             DB::statement("
                 CREATE TEMP TABLE _vol_patients ON COMMIT DROP AS
                 SELECT id, row_number() OVER () AS rn FROM patients WHERE dossier_number LIKE 'V{$lot}-%'");
@@ -132,9 +135,9 @@ class GenererVolume extends Command
 
             $this->line('Ordonnances…');
             DB::statement("
-                INSERT INTO prescriptions (id, patient_id, prescripteur_id, date_prescription, statut, created_at, updated_at)
-                SELECT gen_random_uuid(), patient_id, ?, date_entree, 'dispensee', date_entree, date_entree
-                FROM _vol_visites WHERE rn % 3 = 0", [$user]);
+                INSERT INTO prescriptions (id, consultation_id, patient_id, prescripteur_id, date_prescription, statut, created_at, updated_at)
+                SELECT gen_random_uuid(), c.id, v.patient_id, ?, v.date_entree, 'dispensee', v.date_entree, v.date_entree
+                FROM _vol_visites v JOIN consultations c ON c.visit_id = v.id WHERE v.rn % 3 = 0", [$user]);
 
             if ($medicaments) {
                 $this->line('Mouvements de stock…');
@@ -151,6 +154,8 @@ class GenererVolume extends Command
             DB::statement("
                 INSERT INTO audit_logs (id, user_id, establishment_id, action, table_name, record_id, created_at)
                 SELECT gen_random_uuid(), ?, ?, 'created', 'visits', id, date_entree FROM _vol_visites", [$user, $etab]);
+
+            DB::statement('DROP TABLE IF EXISTS _vol_patients, _vol_visites');
         });
 
         DB::statement('ANALYZE');

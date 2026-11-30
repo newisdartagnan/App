@@ -16,11 +16,18 @@
             'en_attente' => ['label' => 'Payées — à dispenser', 'badge' => 'bg-green-100 text-green-800'],
             'dispensee' => ['label' => 'Dispensées', 'badge' => 'bg-blue-100 text-blue-800'],
         ];
-        $prescriptions = \App\Models\Prescription::with(['patient', 'prescripteur', 'lignes', 'factures', 'consultation.visit'])
-            ->whereIn('statut', array_keys($statuts))
-            ->orderByDesc('date_prescription')
-            ->get()
-            ->groupBy('statut');
+        // Chaque file ne montre que ses ordonnances les plus récentes : avec
+        // des années d'historique, tout charger figeait la page. Le total
+        // reste affiché ; le dossier du patient garde l'historique complet.
+        $parFile = 100;
+        $totaux = \App\Models\Prescription::whereIn('statut', array_keys($statuts))
+            ->selectRaw('statut, count(*) as n')->groupBy('statut')->pluck('n', 'statut');
+        $prescriptions = collect($statuts)->map(fn ($info, $statut) => ($totaux[$statut] ?? 0) === 0 ? collect()
+            : \App\Models\Prescription::with(['patient', 'prescripteur', 'lignes', 'factures', 'consultation.visit'])
+                ->where('statut', $statut)
+                ->orderByDesc('date_prescription')
+                ->limit($parFile)
+                ->get());
     @endphp
 
     @foreach($statuts as $statut => $info)
@@ -28,7 +35,10 @@
         @if($groupe->count() > 0)
         <div class="mb-6">
             <h3 class="font-semibold text-gray-600 mb-2 text-sm uppercase tracking-wide">
-                {{ $info['label'] }} ({{ $groupe->count() }})
+                {{ $info['label'] }} ({{ $totaux[$statut] ?? 0 }})
+                @if(($totaux[$statut] ?? 0) > $groupe->count())
+                    <span class="normal-case font-normal text-gray-500">— les {{ $groupe->count() }} plus récentes</span>
+                @endif
             </h3>
             <div class="bg-white rounded-xl shadow overflow-hidden">
                 <table class="w-full text-sm">

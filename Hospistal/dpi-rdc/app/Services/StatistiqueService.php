@@ -29,9 +29,15 @@ class StatistiqueService
         '65 ans et +' => [65, 200],
     ];
 
+    /** Séjours déjà lus, par période : la page en a besoin trois fois. */
+    private array $visitesLues = [];
+
     protected function visites(string $debut, string $fin)
     {
-        return Visit::with(['patient', 'service', 'user', 'typeConsultation'])
+        return $this->visitesLues[$debut.'|'.$fin] ??= Visit::with([
+            'patient:id,sexe,date_naissance,type_prise_en_charge,assurance_nom',
+            'service:id,nom', 'user:id,nom,prenom', 'typeConsultation:id,libelle',
+        ])
             ->whereBetween('date_entree', [$debut.' 00:00:00', $fin.' 23:59:59'])
             ->where('statut', '!=', 'annule')
             ->get();
@@ -121,13 +127,19 @@ class StatistiqueService
                 'M' => 'Masculin', 'F' => 'Féminin', default => 'Non précisé',
             })->map->count(),
 
-            'age' => collect(self::TRANCHES_AGE)->map(function ($bornes) use ($visites) {
-                return $visites->filter(function ($v) use ($bornes) {
-                    $age = $v->patient->date_naissance?->age;
+            // L'âge se calcule une fois par séjour, pas une fois par tranche.
+            'age' => (function () use ($visites) {
+                $aujourdhui = now();
+                $ages = $visites->map(function ($v) use ($aujourdhui) {
+                    $n = $v->patient?->date_naissance;
 
-                    return $age !== null && $age >= $bornes[0] && $age <= $bornes[1];
-                })->count();
-            }),
+                    return $n === null ? null
+                        : $aujourdhui->year - $n->year - (($aujourdhui->month * 100 + $aujourdhui->day) < ($n->month * 100 + $n->day) ? 1 : 0);
+                })->filter(fn ($a) => $a !== null);
+
+                return collect(self::TRANCHES_AGE)->map(fn ($bornes) => $ages
+                    ->filter(fn ($a) => $a >= $bornes[0] && $a <= $bornes[1])->count());
+            })(),
 
             'service' => $visites->whereNotNull('service_id')
                 ->groupBy(fn ($v) => $v->service?->nom ?? '—')->map->count()->sortDesc(),

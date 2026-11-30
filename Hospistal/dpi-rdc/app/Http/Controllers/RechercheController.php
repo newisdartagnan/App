@@ -144,6 +144,16 @@ class RechercheController extends Controller
                 ]),
         ]);
 
+        // Patients dont le nom ou le dossier correspond, lus une fois : les
+        // factures et les bons s'y rattachent par une liste d'identifiants,
+        // que PostgreSQL croise avec ses index. Un « OR EXISTS » parcourait
+        // au contraire toutes les factures de l'hôpital à chaque recherche.
+        $patientsTrouves = Patient::query()
+            ->whereRaw('LOWER(nom) LIKE ?', [$motif])
+            ->orWhereRaw('LOWER(dossier_number) LIKE ?', [$motif])
+            ->limit(500)
+            ->pluck('id');
+
         $familles->push([
             'titre' => 'Factures',
             'icone' => '🧾',
@@ -151,9 +161,7 @@ class RechercheController extends Controller
                 ->with('patient')
                 ->where(fn ($q) => $q
                     ->whereRaw('LOWER(numero_facture) LIKE ?', [$motif])
-                    ->orWhereHas('patient', fn ($p) => $p
-                        ->whereRaw('LOWER(nom) LIKE ?', [$motif])
-                        ->orWhereRaw('LOWER(dossier_number) LIKE ?', [$motif])))
+                    ->orWhereIn('patient_id', $patientsTrouves))
                 ->orderByDesc('date_facture')
                 ->limit(self::PAR_FAMILLE)
                 ->get()
@@ -173,9 +181,7 @@ class RechercheController extends Controller
                 ->with('patient')
                 ->where(fn ($q) => $q
                     ->whereRaw('LOWER(COALESCE(numero_bon, \'\')) LIKE ?', [$motif])
-                    ->orWhereHas('patient', fn ($p) => $p
-                        ->whereRaw('LOWER(nom) LIKE ?', [$motif])
-                        ->orWhereRaw('LOWER(dossier_number) LIKE ?', [$motif])))
+                    ->orWhereIn('patient_id', $patientsTrouves))
                 ->orderByDesc('date_prescription')
                 ->limit(self::PAR_FAMILLE)
                 ->get()

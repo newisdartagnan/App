@@ -72,12 +72,7 @@ class StatistiquesAttenteService
     private function visites(Carbon $depuis, Carbon $jusqua, ?string $etablissementId, ?string $type): Collection
     {
         return Visit::query()
-            ->with([
-                'patient', 'user', 'triagePar', 'medecinConsultant', 'consultations.user',
-                'factures.paiements.caissier',
-                'examensLaboratoire.prescripteur', 'examensLaboratoire.laborantin',
-                'actesCliniques.operateur',
-            ])
+            ->with(ParcoursTemporelService::RELATIONS)
             ->whereBetween('date_entree', [$depuis, $jusqua])
             ->when($etablissementId, fn ($q) => $q->where('establishment_id', $etablissementId))
             ->when($type, fn ($q) => $q->where('type', $type))

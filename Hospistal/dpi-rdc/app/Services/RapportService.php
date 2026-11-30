@@ -169,7 +169,7 @@ class RapportService
     public function caisseJour(string $jour): Collection
     {
         return Facture::with(['patient', 'paiements'])
-            ->whereDate('date_facture', $jour)
+            ->whereJour('date_facture', $jour)
             ->orderBy('date_facture')
             ->get();
     }

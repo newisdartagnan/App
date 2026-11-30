@@ -117,7 +117,7 @@ class ConsultationController extends Controller
         $visits = $base()
             ->whereHas('consultations')
             ->when($statut, fn ($q) => $q->where('statut', $statut))
-            ->when($date, fn ($q) => $q->whereDate('date_entree', $date))
+            ->when($date, fn ($q) => $q->whereJour('date_entree', $date))
             ->orderByDesc('date_entree')
             ->paginate(20)
             ->withQueryString();

@@ -35,12 +35,36 @@ return new class extends Migration
         'idx_mouvements_medicament' => 'mouvements_stock (medicament_id, created_at)',
         'idx_audit_logs_created' => 'audit_logs (created_at)',
         'idx_audit_logs_user' => 'audit_logs (user_id, created_at)',
+        // Recherche exacte d'un numéro tapé ou scanné, sans tenir compte de la casse.
+        'idx_patients_upper_dossier' => 'patients (UPPER(dossier_number))',
+        'idx_factures_upper_numero' => 'factures (UPPER(numero_facture))',
+        'idx_examens_upper_bon' => 'examens_laboratoire (UPPER(numero_bon))',
+    ];
+
+    /**
+     * Index trigrammes sur les expressions exactes des recherches
+     * (LOWER(nom) LIKE '%…%') : sans eux, chaque frappe parcourt toute la
+     * table des patients ou des factures.
+     */
+    private const INDEX_TRIGRAMMES = [
+        'idx_patients_lower_nom_trgm' => 'patients USING gin (LOWER(nom) gin_trgm_ops)',
+        'idx_patients_lower_prenom_trgm' => 'patients USING gin (LOWER(prenom) gin_trgm_ops)',
+        'idx_patients_lower_postnom_trgm' => "patients USING gin (LOWER(COALESCE(postnom, '')) gin_trgm_ops)",
+        'idx_patients_lower_dossier_trgm' => 'patients USING gin (LOWER(dossier_number) gin_trgm_ops)',
+        'idx_factures_lower_numero_trgm' => 'factures USING gin (LOWER(numero_facture) gin_trgm_ops)',
+        'idx_examens_lower_bon_trgm' => "examens_laboratoire USING gin (LOWER(COALESCE(numero_bon, '')) gin_trgm_ops)",
     ];
 
     public function up(): void
     {
         if (DB::getDriverName() !== 'pgsql') {
             return;
+        }
+
+        if (DB::selectOne("select 1 as ok from pg_extension where extname = 'pg_trgm'")) {
+            foreach (self::INDEX_TRIGRAMMES as $nom => $definition) {
+                DB::statement("CREATE INDEX IF NOT EXISTS {$nom} ON {$definition}");
+            }
         }
 
         foreach (self::INDEX as $nom => $definition) {
@@ -58,7 +82,7 @@ return new class extends Migration
             return;
         }
 
-        foreach (array_keys(self::INDEX) as $nom) {
+        foreach ([...array_keys(self::INDEX), ...array_keys(self::INDEX_TRIGRAMMES)] as $nom) {
             DB::statement("DROP INDEX IF EXISTS {$nom}");
         }
     }

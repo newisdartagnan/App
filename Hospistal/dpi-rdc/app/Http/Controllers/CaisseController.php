@@ -16,14 +16,28 @@ use Illuminate\View\View;
 
 class CaisseController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        $facturesEnAttente = Facture::with(['patient', 'lignes', 'prescription'])
-            ->where('statut', 'emise')
-            ->orderByDesc('date_facture')
-            ->get();
+        // Les impayés s'accumulent au fil des années : la liste se lit par
+        // pages et se filtre (n° de facture, nom ou dossier du patient),
+        // sinon le guichet fige dès qu'il y en a quelques milliers.
+        $q = trim((string) $request->query('q', ''));
 
-        return view('caisse.index', compact('facturesEnAttente'));
+        $facturesEnAttente = Facture::with('patient')
+            ->withCount('lignes')
+            ->where('statut', 'emise')
+            ->when($q !== '', function ($requete) use ($q) {
+                $like = '%'.$q.'%';
+                $requete->where(fn ($w) => $w->where('numero_facture', 'ilike', $like)
+                    ->orWhereHas('patient', fn ($p) => $p->where('nom', 'ilike', $like)
+                        ->orWhere('prenom', 'ilike', $like)
+                        ->orWhere('dossier_number', 'ilike', $like)));
+            })
+            ->orderByDesc('date_facture')
+            ->paginate(50)
+            ->withQueryString();
+
+        return view('caisse.index', compact('facturesEnAttente', 'q'));
     }
 
     public function show(Facture $facture): View
