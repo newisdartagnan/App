@@ -8,6 +8,8 @@ import Messagerie from '../../../Composants/Consultation/Messagerie.vue';
 import NoteConsultation from '../../../Composants/Consultation/NoteConsultation.vue';
 import Ordonnance from '../../../Composants/Consultation/Ordonnance.vue';
 import BonExamen from '../../../Composants/Consultation/BonExamen.vue';
+import CertificatMedical from '../../../Composants/Consultation/CertificatMedical.vue';
+import ResumePatient from '../../../Composants/Consultation/ResumePatient.vue';
 import GabaritPersonnel from '../../../Composants/GabaritPersonnel.vue';
 import Carte from '../../../Composants/Ui/Carte.vue';
 import EnTeteDePage from '../../../Composants/Ui/EnTeteDePage.vue';
@@ -44,6 +46,12 @@ const salleClose = () => appelVideo.value?.fermer();
             </Carte>
             <Carte>
                 <BonExamen :rendez-vous-id="rendezVous.id" prefixe="/personnel/medecin/consultation" />
+            </Carte>
+            <Carte>
+                <CertificatMedical :rendez-vous-id="rendezVous.id" prefixe="/personnel/medecin/consultation" />
+            </Carte>
+            <Carte>
+                <ResumePatient :rendez-vous-id="rendezVous.id" prefixe="/personnel/medecin/consultation" />
             </Carte>
             <Carte titre="Messagerie" pictogramme="message">
                 <Messagerie :rendez-vous-id="rendezVous.id" prefixe="/personnel/medecin/consultation" />

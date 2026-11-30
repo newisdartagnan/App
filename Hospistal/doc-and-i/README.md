@@ -221,6 +221,33 @@ nouvelle ordonnance la corrige). Faut-il une révocation par le médecin
 (motif, date) et une marque de délivrance (par qui, quand), visibles sur la
 page de vérification ?
 
+## Certificats médicaux et résumé de consultation
+
+- **Certificats** : le médecin du rendez-vous, pendant la consultation ou
+  après (consultation terminée), émet une attestation de consultation, un
+  certificat de repos ou un certificat d'aptitude (apte, apte avec
+  restrictions, inapte). « Signer et émettre » lui donne un numéro
+  `CM-AAAA-NNNNNN` sans trou, un sceau et un code de vérification ; il ne se
+  modifie plus (une erreur se corrige par un nouveau). Le patient reçoit un
+  SMS sans contenu médical et le retrouve dans « Mes certificats » (PDF avec
+  QR code). L'employeur ou l'école scanne le QR code : la page publique
+  `/verification-certificat/{code}` dit s'il est authentique ou altéré, et ne
+  montre le patient que par ses initiales.
+- **Repos** : jamais antidaté (au plus tôt le jour de la consultation),
+  début au plus 7 jours après, **15 jours au plus** (`CERTIFICAT_REPOS_JOURS_MAX`) :
+  au-delà, le patient doit être revu. **Durée à confirmer par le client.**
+- Le certificat ne porte aucun diagnostic (secret médical) ; l'écran le
+  rappelle au médecin pour les mentions libres.
+- **Résumé pour le patient** : en fin de consultation, le médecin envoie en
+  mots simples ce que le patient doit retenir (ce qui a été vu, quoi faire,
+  quand reconsulter ou aller aux urgences, prochain contrôle). Signé, non
+  modifiable : une correction est un nouveau résumé. Le patient le lit sur la
+  page de son rendez-vous, avec les liens vers ses ordonnances et
+  certificats de ce rendez-vous. La note de consultation (DOS-02) reste le
+  document médical.
+- Chaque lecture des certificats et résumés par le médecin est notée au
+  journal des accès du patient.
+
 ## Lancer les tests
 
 ```bash

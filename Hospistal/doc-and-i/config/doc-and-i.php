@@ -86,6 +86,9 @@ return [
         // caractères au moins), hors base et hors dépôt. La changer rend les
         // documents déjà signés « altérés » : rotation par version seulement.
         'secret_signature' => env('DOSSIER_SECRET_SIGNATURE'),
+        // Durée maximale d'un certificat de repos (jours, début et fin compris) :
+        // au-delà, le patient doit être revu. Valeur à confirmer par le client.
+        'certificat_repos_jours_max' => (int) env('CERTIFICAT_REPOS_JOURS_MAX', 15),
     ],
 
     /*

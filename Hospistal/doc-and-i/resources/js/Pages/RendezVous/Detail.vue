@@ -3,7 +3,8 @@ import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Gabarit from '../../Composants/Gabarit.vue';
 
-const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array });
+const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object });
+const documents = computed(() => props.apres.ordonnances.length + props.apres.certificats.length);
 const paiementEnCours = computed(() => props.paiements.find((p) => p.en_cours) ?? null);
 
 // Compte à rebours depuis la durée donnée par le serveur : l'horloge du téléphone peut être fausse.
@@ -65,6 +66,34 @@ const texteRemboursement = computed(() => {
             <Link :href="`/consultation/${rendezVous.id}`" class="bouton mt-3">Rejoindre la consultation</Link>
         </div>
         <p v-if="$page.props.errors.consultation" class="erreur mt-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert">{{ $page.props.errors.consultation }}</p>
+
+        <!-- Après la consultation : le résumé du médecin et les documents émis. -->
+        <section v-if="apres.resumes.length || documents" class="mt-4 carte p-4">
+            <h2 class="font-semibold">Après la consultation</h2>
+            <article v-for="r in apres.resumes" :key="r.id" class="mt-3 space-y-2 border-t border-slate-200 pt-3 first:border-0 first:pt-0">
+                <p class="text-sm text-slate-600"><span class="first-letter:uppercase">{{ r.signeLe }}</span> · {{ r.medecin }}</p>
+                <p class="whitespace-pre-wrap">{{ r.synthese }}</p>
+                <div v-if="r.conseils">
+                    <p class="font-semibold">Ce que vous devez faire</p>
+                    <p class="whitespace-pre-wrap">{{ r.conseils }}</p>
+                </div>
+                <div v-if="r.signesAlerte" class="rounded-lg border border-red-200 bg-red-50 p-3 text-red-900">
+                    <p class="font-semibold">Reconsultez ou allez aux urgences si :</p>
+                    <p class="whitespace-pre-wrap">{{ r.signesAlerte }}</p>
+                </div>
+                <p v-if="r.controle"><span class="font-semibold">Prochain contrôle :</span> {{ r.controle }}</p>
+            </article>
+            <p v-if="apres.resumes.length > 1" class="mt-2 text-xs text-slate-600">Le dernier résumé remplace les précédents.</p>
+            <ul v-if="documents" class="mt-3 space-y-1">
+                <li v-for="o in apres.ordonnances" :key="o.id">
+                    <a :href="`/mes-ordonnances/${o.id}/pdf`" class="text-marque-800 underline">Ordonnance {{ o.numero }}</a>
+                </li>
+                <li v-for="c in apres.certificats" :key="c.id">
+                    <a :href="`/mes-certificats/${c.id}/pdf`" class="text-marque-800 underline">{{ c.type }} {{ c.numero }}</a>
+                    <span v-if="c.periode" class="text-sm text-slate-600"> · repos {{ c.periode }}</span>
+                </li>
+            </ul>
+        </section>
 
         <section v-if="paiements.some((p) => p.statut === 'reussi')" class="mt-4 carte p-4">
             <h2 class="font-semibold">Paiement</h2>

@@ -4,9 +4,13 @@ namespace App\Http\Controllers\RendezVous;
 
 use App\Enums\StatutRendezVous;
 use App\Http\Controllers\Controller;
+use App\Models\CertificatMedical;
 use App\Models\DemandeConsultation;
+use App\Models\Ordonnance;
 use App\Models\Paiement;
 use App\Models\RendezVous;
+use App\Services\Dossier\DocumentCertificat;
+use App\Services\Dossier\ResumeService;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\RendezVous\Affichage;
 use App\Services\RendezVous\CreneauxService;
@@ -95,6 +99,14 @@ class MesRendezVousController extends Controller
                 'payer' => $enAttente && $rdv->expire_le > $maintenant,
                 // TLC-01 : la salle est ouverte 10 minutes avant et jusqu'à une heure après la fin.
                 'rejoindre' => $confirme && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+            ],
+            // Après la consultation : résumé du médecin et documents émis pour CE rendez-vous.
+            'apres' => [
+                'resumes' => ResumeService::duRdv($rdv),
+                'ordonnances' => Ordonnance::where('rendez_vous_id', $rdv->id)->orderBy('signee_le')->orderBy('numero')->get()
+                    ->map(fn (Ordonnance $o) => ['id' => $o->id, 'numero' => $o->numero])->values(),
+                'certificats' => CertificatMedical::where('rendez_vous_id', $rdv->id)->orderBy('signee_le')->orderBy('numero')->get()
+                    ->map(fn (CertificatMedical $c) => ['id' => $c->id, 'numero' => $c->numero, 'type' => CertificatMedical::TYPES[$c->type], 'periode' => DocumentCertificat::periode($c)])->values(),
             ],
             // PAY-05, RG-04/05 : paiements du rendez-vous et état des remboursements.
             'paiements' => Paiement::where('rendez_vous_id', $rdv->id)

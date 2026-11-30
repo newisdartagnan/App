@@ -26,7 +26,8 @@ docker compose exec app php artisan demo:preparer
   Comptes : `admin.demo`, `admin2.demo`, `medecin.demo`, `pediatre.demo`,
   `caisse1.demo`, `caisse2.demo` (tous `@doc-and-i.local`).
 - Patients : <http://localhost:8097/connexion>, numéros `0810000101` (Grâce :
-  consultation terminée hier avec note signée et ordonnance, et une
+  consultation terminée hier avec note signée, ordonnance, certificat de
+  repos et résumé à lire sur la page du rendez-vous, et une
   consultation qui commence dans 5 minutes), `0810000102` (Jean-Paul :
   remboursement à valider par la caisse), `0810000103` (Esther : pédiatrie
   demain). Le code SMS : `docker compose exec app tail -n 5 storage/logs/laravel.log`.

@@ -10,6 +10,7 @@ use App\Enums\StatutRendezVous;
 use App\Models\Antecedent;
 use App\Models\AuthentificationPersonnel;
 use App\Models\BonExamen;
+use App\Models\CertificatMedical;
 use App\Models\Consultation;
 use App\Models\DemandeConsultation;
 use App\Models\Examen;
@@ -20,11 +21,14 @@ use App\Models\Ordonnance;
 use App\Models\Paiement;
 use App\Models\Partenaire;
 use App\Models\RendezVous;
+use App\Models\ResumeConsultation;
 use App\Models\TauxChange;
 use App\Models\TypeConsultation;
 use App\Models\User;
+use App\Services\Dossier\CertificatService;
 use App\Services\Dossier\NoteService;
 use App\Services\Dossier\OrdonnanceService;
+use App\Services\Dossier\ResumeService;
 use App\Services\Laboratoire\ActeurLaboratoire;
 use App\Services\Laboratoire\BonsPatient;
 use App\Services\Laboratoire\DepotResultats;
@@ -178,7 +182,7 @@ class PreparerDemonstration extends Command
         $taux->forceFill(['jour' => $jour, 'cdf_par_usd' => '2850.0000', 'saisi_par' => $caisse->id, 'statut' => 'actif'])->save();
     }
 
-    /** Grâce : une consultation d'hier, payée, terminée, note signée, ordonnance, plus une allergie et un traitement. */
+    /** Grâce : une consultation d'hier, payée, terminée, note signée, ordonnance, certificat de repos, résumé, plus une allergie et un traitement. */
     private function historiqueTermine(User $patient, Medecin $medecin): void
     {
         if (RendezVous::where('patient_id', $patient->id)->where('statut', StatutRendezVous::Termine->value)->exists()) {
@@ -238,6 +242,31 @@ class PreparerDemonstration extends Command
             }
         });
 
+        $certificat = new CertificatMedical;
+        $certificat->forceFill([
+            'numero' => app(FacturationService::class)->numeroSuivant('CM'), 'type' => 'repos',
+            'rendez_vous_id' => $rdv->id, 'medecin_id' => $medecin->id, 'patient_id' => $patient->id,
+            'consultation_le' => $debut->toDateString(), 'date_debut' => $debut->toDateString(), 'date_fin' => $debut->addDay()->toDateString(),
+            'patient_nom' => $ordonnance->patient_nom, 'patient_naissance' => $ordonnance->getAttributes()['patient_naissance'] ?? null,
+            'medecin_nom' => $ordonnance->medecin_nom, 'medecin_numero_ordre' => $ordonnance->medecin_numero_ordre,
+            'signee_le' => $debut->addMinutes(23)->startOfSecond(), 'signature_version' => Empreinte::VERSION,
+            'code_verification' => Str::random(32), 'cle_idempotence' => (string) Str::uuid(),
+        ]);
+        $certificat->empreinte = Empreinte::de(CertificatService::contenuSigne($certificat));
+        $certificat->save();
+
+        $resume = new ResumeConsultation;
+        $resume->forceFill([
+            'rendez_vous_id' => $rdv->id, 'medecin_id' => $medecin->id, 'patient_id' => $patient->id,
+            'synthese' => 'Votre fièvre et votre mal de gorge viennent sans doute d\'un virus. Ce n\'est pas grave.',
+            'conseils' => 'Prenez le paracétamol de l\'ordonnance si vous avez de la fièvre. Buvez beaucoup d\'eau. Reposez-vous deux jours.',
+            'signes_alerte' => 'Fièvre plus de 3 jours, difficulté à respirer ou à avaler : reconsultez vite.',
+            'controle' => 'Pas de contrôle si tout va mieux dans 3 jours.',
+            'medecin_nom' => $ordonnance->medecin_nom, 'signe_le' => $debut->addMinutes(24)->startOfSecond(),
+            'signature_version' => Empreinte::VERSION, 'cle_idempotence' => (string) Str::uuid(),
+        ]);
+        $resume->empreinte = Empreinte::de(ResumeService::contenuSigne($resume));
+        $resume->save();
     }
 
     /** Consultation qui commence dans 5 minutes : salle ouverte tout de suite, pour essayer l'appel vidéo. */

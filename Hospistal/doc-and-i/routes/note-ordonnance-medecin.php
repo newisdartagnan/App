@@ -8,8 +8,10 @@
 | le sien (RedactionConsultation).
 */
 
+use App\Http\Controllers\Dossier\CertificatMedecinController;
 use App\Http\Controllers\Dossier\NoteConsultationController;
 use App\Http\Controllers\Dossier\OrdonnanceMedecinController;
+use App\Http\Controllers\Dossier\ResumeMedecinController;
 use App\Http\Controllers\Personnel\Medecin\NoteRendezVousController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,8 +24,16 @@ Route::prefix('/consultation/{rendezVous}')->whereUuid('rendezVous')->name('cons
 
     Route::get('/ordonnances', [OrdonnanceMedecinController::class, 'lister'])->middleware('throttle:120,1,pre-lecture')->name('ordonnances');
     Route::post('/ordonnances', [OrdonnanceMedecinController::class, 'emettre'])->middleware('throttle:20,1,pre-emission')->name('ordonnances.emettre');
+
+    // Certificats médicaux et résumé de fin de consultation pour le patient.
+    Route::get('/certificats', [CertificatMedecinController::class, 'lister'])->middleware('throttle:120,1,cm-lecture')->name('certificats');
+    Route::post('/certificats', [CertificatMedecinController::class, 'emettre'])->middleware('throttle:20,1,cm-emission')->name('certificats.emettre');
+    Route::get('/resumes', [ResumeMedecinController::class, 'lister'])->middleware('throttle:120,1,resume-lecture')->name('resumes');
+    Route::post('/resumes', [ResumeMedecinController::class, 'envoyer'])->middleware('throttle:20,1,resume-envoi')->name('resumes.envoyer');
 });
 
 Route::get('/rendez-vous/{rendezVous}/note', NoteRendezVousController::class)->whereUuid('rendezVous')->name('rendez-vous.note');
 Route::get('/ordonnances/{ordonnance}/pdf', [OrdonnanceMedecinController::class, 'pdf'])
     ->whereUuid('ordonnance')->middleware('throttle:30,1,pre-pdf-medecin')->name('ordonnances.pdf');
+Route::get('/certificats/{certificat}/pdf', [CertificatMedecinController::class, 'pdf'])
+    ->whereUuid('certificat')->middleware('throttle:30,1,cm-pdf-medecin')->name('certificats.pdf');

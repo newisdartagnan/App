@@ -30,6 +30,9 @@ class EntreeAccesDossier extends Model
         'alertes_prescription' => 'Allergies et traitements (alerte de prescription)',
         'resultats_examen' => 'Résultats d\'examens',
         'resultat_pdf' => 'Compte rendu d\'examen (PDF)',
+        'certificats' => 'Certificats médicaux',
+        'certificat_pdf' => 'Certificat médical (PDF)',
+        'resumes' => 'Résumés de consultation',
     ];
 
     protected $table = 'acces_dossier';
