@@ -80,7 +80,7 @@
                 <div>
                     <label for="situation_matrimoniale" class="block text-sm font-medium text-gray-700 mb-1">Situation matrimoniale</label>
                     <select id="situation_matrimoniale" name="situation_matrimoniale" class="w-full min-h-[44px] rounded-lg border border-gray-300 px-4 py-2">
-                        @foreach (['inconnu' => 'Non précisé', 'celibataire' => 'Célibataire', 'marie' => 'Marié(e)', 'divorce' => 'Divorcé(e)', 'veuf' => 'Veuf / Veuve'] as $val => $label)
+                        @foreach (['inconnu' => 'Non précisé', 'celibataire' => 'Célibataire', 'marie' => 'Marié(e)', 'divorce' => 'Divorcé(e)', 'veuf' => 'Veuf / Veuve', 'union_libre' => 'Union libre'] as $val => $label)
                             <option value="{{ $val }}" @selected(old('situation_matrimoniale', 'inconnu') === $val)>{{ $label }}</option>
                         @endforeach
                     </select>
@@ -203,6 +203,13 @@
                         class="w-full min-h-[44px] rounded-lg border border-gray-300 px-4 py-2">
                 </div>
             </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow p-6">
+            <label for="autres_details" class="block text-sm font-medium text-gray-700 mb-1">Autres détails</label>
+            <textarea id="autres_details" name="autres_details" rows="2" maxlength="2000"
+                placeholder="Toute information utile : signe particulier, accompagnant, langue parlée…"
+                class="w-full rounded-lg border border-gray-300 px-4 py-2">{{ old('autres_details') }}</textarea>
         </div>
 
         <div class="flex justify-end gap-3 pb-6">
