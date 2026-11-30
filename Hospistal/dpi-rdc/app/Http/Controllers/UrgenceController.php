@@ -21,20 +21,30 @@ class UrgenceController extends Controller
     {
         $onglet = $request->query('onglet', 'a_trier');
 
-        $visites = Visit::with(['patient', 'triagesUrgence' => fn ($q) => $q->latest('triage_at')])
+        // Seuls les passages encore ouverts se chargent en entier ; les
+        // terminés se limitent aux vingt derniers. Charger tout l'historique
+        // des urgences figeait la page au bout de quelques années.
+        $avecTriage = ['patient', 'triagesUrgence' => fn ($q) => $q->latest('triage_at')];
+
+        $ouvertes = Visit::with($avecTriage)
             ->where('type', 'urgence')
-            ->where('statut', '!=', 'annule')
+            ->whereIn('statut', ['en_attente', 'en_cours'])
             ->orderByDesc('date_entree')
             ->get();
 
-        $aTrier = $visites->filter(fn ($v) => $v->triagesUrgence->isEmpty() && $v->statut !== 'termine');
-        $priseEnCharge = $visites->filter(fn ($v) => $v->triagesUrgence->isNotEmpty() && $v->statut !== 'termine')
+        $aTrier = $ouvertes->filter(fn ($v) => $v->triagesUrgence->isEmpty());
+        $priseEnCharge = $ouvertes->filter(fn ($v) => $v->triagesUrgence->isNotEmpty())
             // Les plus graves d'abord, puis les plus anciens
             ->sortBy([
                 fn ($a, $b) => $a->triagesUrgence->first()->niveau <=> $b->triagesUrgence->first()->niveau,
                 fn ($a, $b) => $a->date_entree <=> $b->date_entree,
             ]);
-        $terminees = $visites->where('statut', 'termine')->take(20);
+        $terminees = Visit::with($avecTriage)
+            ->where('type', 'urgence')
+            ->where('statut', 'termine')
+            ->orderByDesc('date_entree')
+            ->limit(20)
+            ->get();
 
         return view('urgences.index', compact('onglet', 'aTrier', 'priseEnCharge', 'terminees'));
     }

@@ -180,18 +180,23 @@ class RecouvrementService
     {
         $aujourdhui = now()->startOfDay();
 
-        return Facture::with('patient')
-            ->select('factures.*')
+        // Lignes brutes (toBase) et colonnes utiles seulement : hydrater des
+        // dizaines de milliers de factures en modèles figeait la page. Le
+        // patient n'est lu que pour les plus gros débiteurs (topDebiteurs).
+        return Facture::query()
+            ->select('factures.id', 'factures.patient_id', 'factures.date_facture', 'factures.taux_change',
+                'factures.patient_part', 'factures.acompte_impute')
             ->selectSub('SELECT COALESCE(SUM(montant_patient), 0) FROM avoirs WHERE avoirs.facture_id = factures.id', 'av_patient')
             ->selectSub('SELECT COALESCE(SUM(credit_patient), 0) FROM avoirs WHERE avoirs.facture_id = factures.id', 'av_credit')
             ->selectSub('SELECT COALESCE(SUM(montant_cdf), 0) FROM paiements WHERE paiements.facture_id = factures.id', 'paye_cdf')
             ->whereIn('statut', ['emise', 'partiellement_payee'])
+            ->toBase()
             ->get()
-            ->map(function (Facture $f) use ($aujourdhui) {
+            ->map(function (object $f) use ($aujourdhui) {
                 $taux = (float) ($f->taux_change ?: 1);
                 $solde = (float) $f->patient_part - (float) $f->av_patient - (float) $f->acompte_impute
                     - (float) $f->paye_cdf / $taux + (float) $f->av_credit;
-                $age = (int) $f->date_facture->copy()->startOfDay()->diffInDays($aujourdhui);
+                $age = (int) Carbon::parse($f->date_facture)->startOfDay()->diffInDays($aujourdhui);
 
                 return [
                     'facture' => $f,
@@ -389,9 +394,9 @@ class RecouvrementService
     /** @return Collection<int, array<string, mixed>> */
     private function topDebiteurs(Collection $patients): Collection
     {
-        return $patients->groupBy(fn ($p) => $p['facture']->patient_id)
-            ->map(fn ($groupe) => [
-                'patient' => $groupe->first()['facture']->patient,
+        $top = $patients->groupBy(fn ($p) => $p['facture']->patient_id)
+            ->map(fn ($groupe, $patientId) => [
+                'patient_id' => $patientId,
                 'solde' => (float) $groupe->sum('solde_cdf'),
                 'factures' => $groupe->count(),
                 'plus_ancienne' => (int) $groupe->max('age'),
@@ -399,6 +404,11 @@ class RecouvrementService
             ->sortByDesc('solde')
             ->take(10)
             ->values();
+
+        $fiches = \App\Models\Patient::whereIn('id', $top->pluck('patient_id'))->get()->keyBy('id');
+
+        return $top->map(fn ($d) => ['patient' => $fiches->get($d['patient_id'])] + $d)
+            ->map(fn ($d) => collect($d)->except('patient_id')->all());
     }
 
     /** Tranche de la balance âgée pour un retard donné (en jours). */

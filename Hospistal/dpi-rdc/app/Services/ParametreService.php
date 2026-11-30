@@ -35,14 +35,17 @@ class ParametreService
             return $defaut;
         }
 
-        $valeur = Cache::rememberForever(
-            self::PREFIXE_CACHE.$etablissement.'.'.$cle,
-            fn () => Parametre::where('establishment_id', $etablissement)
+        // La valeur est rangée dans un tableau : un réglage jamais saisi
+        // (null) reste ainsi en cache, au lieu de relancer une requête à
+        // chaque lecture — certaines pages en lisent des dizaines.
+        $entree = Cache::rememberForever(
+            self::PREFIXE_CACHE.'v2.'.$etablissement.'.'.$cle,
+            fn () => ['valeur' => Parametre::where('establishment_id', $etablissement)
                 ->where('cle', $cle)
-                ->value('valeur')
+                ->value('valeur')]
         );
 
-        return $valeur ?? $defaut;
+        return (is_array($entree) ? $entree['valeur'] : null) ?? $defaut;
     }
 
     public function ecrire(string $cle, mixed $valeur): void
@@ -58,7 +61,7 @@ class ParametreService
             ['valeur' => $valeur, 'user_id' => auth()->id()]
         );
 
-        Cache::forget(self::PREFIXE_CACHE.$etablissement.'.'.$cle);
+        Cache::forget(self::PREFIXE_CACHE.'v2.'.$etablissement.'.'.$cle);
     }
 
     /**
@@ -113,7 +116,7 @@ class ParametreService
         }
 
         foreach (['taux_change'] as $cle) {
-            Cache::forget(self::PREFIXE_CACHE.$etablissement.'.'.$cle);
+            Cache::forget(self::PREFIXE_CACHE.'v2.'.$etablissement.'.'.$cle);
         }
     }
 }
