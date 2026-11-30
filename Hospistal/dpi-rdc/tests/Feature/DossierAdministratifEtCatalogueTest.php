@@ -270,4 +270,21 @@ class DossierAdministratifEtCatalogueTest extends TestCase
         $infirmier->assignRole('infirmier');
         $this->actingAs($infirmier)->get(route('ambulances.index'))->assertForbidden();
     }
+
+    public function test_le_formulaire_de_creation_porte_autres_details_et_union_libre(): void
+    {
+        $this->get(route('patients.create'))->assertOk()
+            ->assertSee('name="autres_details"', false)->assertSee('Union libre');
+
+        $this->post(route('patients.store'), [
+            'nom' => 'MUKENDI', 'prenom' => 'Sarah', 'sexe' => 'F', 'date_naissance' => '1995-03-04',
+            'type_prise_en_charge' => 'prive', 'situation_matrimoniale' => 'union_libre',
+            'autres_details' => 'Parle surtout le tshiluba', 'confirm_no_duplicate' => '1',
+        ])->assertRedirect();
+
+        $p = Patient::where('nom', 'MUKENDI')->firstOrFail();
+        $this->assertSame('Parle surtout le tshiluba', $p->autres_details);
+        $this->assertSame('union_libre', $p->situation_matrimoniale);
+        $this->get(route('patients.show', $p))->assertSee('Parle surtout le tshiluba');
+    }
 }
