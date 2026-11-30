@@ -32,6 +32,8 @@ class Consultation extends Model
             'ensemble_le' => 'immutable_datetime',
             'mesure_ensemble_le' => 'immutable_datetime',
             'secondes_ensemble' => 'integer',
+            'appel_confirmation_le' => 'immutable_datetime',
+            'contestation_traitee_le' => 'immutable_datetime',
         ];
     }
 

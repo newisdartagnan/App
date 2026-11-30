@@ -269,10 +269,15 @@ le client fixe un tarif propre).
   signale depuis la page de son rendez-vous (remboursement intégral).
 - À la fermeture de la salle, un appel jamais noté vaut absence du médecin
   (le patient est remboursé) : c'est au médecin de noter l'appel.
-- **Limite connue (décision du client)** : aucune machine ne prouve que
-  l'appel a eu lieu ; le médecin le déclare. Une confirmation par le patient
-  (SMS ou bouton « j'ai bien été appelé ») ou un numéro d'appel masqué
-  fourni par l'opérateur renforcerait ce contrôle.
+- **« J'ai bien été appelé »** : aucune machine ne prouve l'appel, le médecin
+  le déclare. À la fin, le patient reçoit un SMS et répond sur la page de son
+  rendez-vous : « Oui, j'ai bien été appelé » ou « Non, je n'ai pas été
+  appelé », une seule fois, dans les **72 heures** (`TLC_CONFIRMATION_APPEL_HEURES`).
+  Les honoraires du médecin (reversement) attendent : appel confirmé, ou
+  délai passé sans réponse (le silence vaut accord). Un appel **contesté**
+  bloque les honoraires jusqu'à la décision de la caisse (« Appels
+  contestés ») : maintenir les honoraires, ou demander le remboursement du
+  patient (validé par un second agent). Décision et motif sont tracés.
 
 ## Lancer les tests
 

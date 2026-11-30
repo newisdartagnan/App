@@ -7,6 +7,7 @@ use App\Enums\StatutRendezVous;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /**
@@ -72,6 +73,12 @@ class RendezVous extends Model
         }
 
         $this->statut = StatutRendezVous::Confirme;
+    }
+
+    /** La salle de consultation (une par rendez-vous, créée à l'ouverture). */
+    public function consultation(): HasOne
+    {
+        return $this->hasOne(Consultation::class);
     }
 
     public function patient(): BelongsTo

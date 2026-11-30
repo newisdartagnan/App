@@ -13,6 +13,7 @@
 */
 
 use App\Http\Controllers\RendezVous\DemandeController;
+use App\Http\Controllers\RendezVous\ConfirmationAppelController;
 use App\Http\Controllers\RendezVous\MesRendezVousController;
 use App\Http\Controllers\RendezVous\PieceJointeController;
 use App\Http\Controllers\RendezVous\ReservationController;
@@ -44,6 +45,8 @@ Route::name('rdv.')->group(function () {
         Route::get('/report', [MesRendezVousController::class, 'report'])->name('report');
         Route::post('/report', [MesRendezVousController::class, 'reporter'])
             ->middleware('throttle:20,1')->name('reporter');
+        // Au téléphone : « j'ai bien été appelé » ou « je n'ai pas été appelé ».
+        Route::post('/appel', ConfirmationAppelController::class)->middleware('throttle:10,1')->name('appel.repondre');
     });
 });
 

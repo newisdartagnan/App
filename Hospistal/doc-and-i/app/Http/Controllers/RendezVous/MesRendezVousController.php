@@ -18,6 +18,7 @@ use App\Services\RendezVous\DemandeConsultationService;
 use App\Services\RendezVous\ReservationRefusee;
 use App\Services\RendezVous\ReservationService;
 use App\Services\Teleconsultation\AccesConsultation;
+use App\Services\Teleconsultation\ConfirmationAppel;
 use App\Support\Montant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -102,6 +103,8 @@ class MesRendezVousController extends Controller
                 // Au téléphone : le patient attend l'appel et peut signaler l'absence du médecin.
                 'suivre_appel' => $confirme && $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
             ],
+            // Au téléphone, consultation terminée : « j'ai bien été appelé » (une fois, dans le délai).
+            'confirmationAppel' => ConfirmationAppel::pourLePatient($rdv),
             // Le numéro sur lequel le médecin appellera (celui du compte, vérifié par SMS).
             'telephone' => $rdv->estParTelephone() ? $request->user()->telephone : null,
             // Après la consultation : résumé du médecin et documents émis pour CE rendez-vous.

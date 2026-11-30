@@ -4,7 +4,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Gabarit from '../../Composants/Gabarit.vue';
 import FinConsultation from '../../Composants/Consultation/FinConsultation.vue';
 
-const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object, telephone: { type: String, default: null } });
+const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object, telephone: { type: String, default: null }, confirmationAppel: { type: Object, default: null } });
+const reponseAppel = useForm({ reponse: '' });
+const repondreAppel = (reponse) => {
+    if (reponse === 'conteste' && !window.confirm('Le médecin ne vous a pas appelé ? La caisse va vérifier ; vous pourrez être remboursé.')) return;
+    reponseAppel.reponse = reponse;
+    reponseAppel.post(`/mes-rendez-vous/${props.rendezVous.id}/appel`, { preserveScroll: true });
+};
 const documents = computed(() => props.apres.ordonnances.length + props.apres.certificats.length);
 const paiementEnCours = computed(() => props.paiements.find((p) => p.en_cours) ?? null);
 
@@ -76,6 +82,19 @@ const texteRemboursement = computed(() => {
             À l'heure du rendez-vous, le médecin vous appellera au {{ telephone }}.
         </p>
         <p v-if="$page.props.errors.consultation" class="erreur mt-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert">{{ $page.props.errors.consultation }}</p>
+
+        <!-- Au téléphone, consultation terminée : le patient confirme ou conteste l'appel (une fois, 72 h). -->
+        <section v-if="confirmationAppel && (confirmationAppel.question || confirmationAppel.reponse)" class="mt-4 carte p-4">
+            <template v-if="confirmationAppel.question">
+                <h2 class="font-semibold">Le médecin vous a-t-il bien appelé ?</h2>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="bouton w-auto" :disabled="reponseAppel.processing" @click="repondreAppel('confirme')">Oui, j'ai bien été appelé</button>
+                    <button type="button" class="bouton-secondaire w-auto" :disabled="reponseAppel.processing" @click="repondreAppel('conteste')">Non, je n'ai pas été appelé</button>
+                </div>
+            </template>
+            <p v-else class="text-slate-700">{{ confirmationAppel.reponse }}</p>
+            <p v-if="$page.props.errors.appel" class="erreur mt-2" role="alert">{{ $page.props.errors.appel }}</p>
+        </section>
 
         <!-- Après la consultation : le résumé du médecin et les documents émis. -->
         <section v-if="apres.resumes.length || documents" class="mt-4 carte p-4">

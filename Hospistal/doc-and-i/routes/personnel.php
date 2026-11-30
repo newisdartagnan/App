@@ -9,6 +9,7 @@
 use App\Http\Controllers\Personnel\AccueilPersonnelController;
 use App\Http\Controllers\Personnel\ActivationController;
 use App\Http\Controllers\Personnel\Caisse\AccueilCaisseController;
+use App\Http\Controllers\Personnel\Caisse\AppelsContestesController;
 use App\Http\Controllers\Personnel\Caisse\FactureController;
 use App\Http\Controllers\Personnel\Caisse\JournalController;
 use App\Http\Controllers\Personnel\Caisse\RapprochementController;
@@ -141,6 +142,11 @@ Route::prefix('personnel')->name('personnel.')->group(function () {
             }
 
             Route::get('/journal', JournalController::class)->name('journal');
+
+            // Appels téléphoniques contestés par le patient (confirmation « j'ai bien été appelé »).
+            Route::get('/appels-contestes', [AppelsContestesController::class, 'index'])->name('appels-contestes');
+            Route::post('/appels-contestes/{rendezVous}', [AppelsContestesController::class, 'traiter'])
+                ->whereUuid('rendezVous')->name('appels-contestes.traiter');
 
             Route::get('/reversements', [ReversementController::class, 'index'])->name('reversements');
             Route::post('/reversements', [ReversementController::class, 'store'])->name('reversements.preparer');

@@ -98,7 +98,7 @@ final class FinConsultation
     {
         $this->exigerRole($medecin, $rdv, AccesConsultation::MEDECIN);
 
-        return DB::transaction(function () use ($rdv) {
+        $consultation = DB::transaction(function () use ($rdv) {
             [$rdv, $consultation] = $this->verrouiller($rdv);
             $this->exigerEnCours($consultation);
 
@@ -113,6 +113,10 @@ final class FinConsultation
 
             return $consultation;
         });
+
+        $this->demanderConfirmationAppel($rdv->fresh());
+
+        return $consultation;
     }
 
     /** RG-07 : coupure définitive ou échange trop court ; le patient est remboursé et reprend un créneau. @throws AccesRefuse */
@@ -291,6 +295,9 @@ final class FinConsultation
             return 'medecin_absent';
         });
 
+        if ($resultat === 'terminees') {
+            $this->demanderConfirmationAppel(RendezVous::findOrFail($rdvId));
+        }
         if (in_array($resultat, ['medecin_absent', 'interrompues'], true)) {
             $this->prevenirPatient(RendezVous::findOrFail($rdvId), $resultat === 'interrompues' ? 'interrompue' : 'medecin_absent');
         }
@@ -403,6 +410,19 @@ final class FinConsultation
             app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, sprintf($texte, $debut->format('d/m'), $debut->format('H:i')));
         } catch (Throwable $erreur) {
             Log::warning('SMS de fin de consultation non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
+        }
+    }
+
+    /** Au téléphone, la consultation terminée : le patient confirme (ou conteste) l'appel. SMS sans donnée de santé. */
+    private function demanderConfirmationAppel(RendezVous $rdv): void
+    {
+        if (! $rdv->estParTelephone()) {
+            return;
+        }
+        try {
+            app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, 'MEDIHOME : consultation terminee. Le medecin vous a-t-il bien appele ? Repondez dans l\'application.');
+        } catch (Throwable $erreur) {
+            Log::warning('SMS de confirmation d\'appel non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
         }
     }
 
