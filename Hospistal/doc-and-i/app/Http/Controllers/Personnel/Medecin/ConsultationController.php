@@ -21,7 +21,7 @@ class ConsultationController extends ControleurMedecin
     public function __invoke(Request $request, string $rendezVous, AccesConsultation $acces, SalleAppel $salle): Response|RedirectResponse
     {
         // Cherché parmi les rendez-vous du médecin connecté : celui d'un confrère répond 404.
-        $rdv = $this->medecin($request)->rendezVous()->whereKey($rendezVous)->with('patient:id,nom,prenom')->firstOrFail();
+        $rdv = $this->medecin($request)->rendezVous()->whereKey($rendezVous)->with('patient:id,nom,prenom,telephone')->firstOrFail();
 
         try {
             [$consultation, $role] = $acces->entrer($request->user(), $rdv);
@@ -36,6 +36,10 @@ class ConsultationController extends ControleurMedecin
                 'id' => $rdv->id,
                 'heure' => $debut->format('H:i').' – '.$rdv->fin->setTimezone(DisponibilitesMedecinService::FUSEAU)->format('H:i'),
                 'patient' => trim($rdv->patient->prenom.' '.mb_strtoupper((string) $rdv->patient->nom)),
+                'mode' => $rdv->mode->value,
+                // Au téléphone seulement, et au médecin de CE rendez-vous dans la fenêtre (entrer vient de le vérifier) :
+                // le numéro vérifié du patient, à appeler.
+                'telephone' => $rdv->estParTelephone() ? $rdv->patient->telephone : null,
             ],
             'appel' => $salle->proprietes($consultation, $request->user(), $role, route('personnel.medecin.consultation.signaux', $rdv->id), route('personnel.medecin.consultation.presence', $rdv->id)),
         ]);

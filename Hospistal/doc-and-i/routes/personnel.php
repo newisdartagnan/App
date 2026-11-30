@@ -107,6 +107,8 @@ Route::prefix('personnel')->name('personnel.')->group(function () {
                     ->whereUuid('piece')->middleware('throttle:60,1,tlc-pieces')->name('piece-jointe');
 
                 Route::get('/fin', [FinConsultationController::class, 'etat'])->middleware('throttle:120,1,tlc-fin-medecin')->name('fin');
+                // Au téléphone : le médecin note que le patient a répondu (début de la consultation).
+                Route::post('/appel-repondu', [FinConsultationController::class, 'appelRepondu'])->middleware('throttle:10,1,tlc-appel-repondu')->name('appel-repondu');
                 Route::post('/terminer', [FinConsultationController::class, 'terminer'])->middleware('throttle:10,1,tlc-terminer')->name('terminer');
                 Route::post('/interruption', [FinConsultationController::class, 'interrompre'])->middleware('throttle:10,1,tlc-interruption')->name('interrompre');
                 Route::post('/patient-absent', [FinConsultationController::class, 'patientAbsent'])

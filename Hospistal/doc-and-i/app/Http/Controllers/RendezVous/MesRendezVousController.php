@@ -98,8 +98,12 @@ class MesRendezVousController extends Controller
                 'reports_epuises' => $confirme && $avantDebut && $reportsEpuises,
                 'payer' => $enAttente && $rdv->expire_le > $maintenant,
                 // TLC-01 : la salle est ouverte 10 minutes avant et jusqu'à une heure après la fin.
-                'rejoindre' => $confirme && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                'rejoindre' => $confirme && ! $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                // Au téléphone : le patient attend l'appel et peut signaler l'absence du médecin.
+                'suivre_appel' => $confirme && $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
             ],
+            // Le numéro sur lequel le médecin appellera (celui du compte, vérifié par SMS).
+            'telephone' => $rdv->estParTelephone() ? $request->user()->telephone : null,
             // Après la consultation : résumé du médecin et documents émis pour CE rendez-vous.
             'apres' => [
                 'resumes' => ResumeService::duRdv($rdv),

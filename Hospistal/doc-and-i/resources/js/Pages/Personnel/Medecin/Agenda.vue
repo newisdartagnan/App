@@ -73,7 +73,7 @@ const ton = (code) => ({
                     :class="rdv.statutCode === 'confirme' ? 'border-l-vert-600' : 'border-l-slate-200'">
                     <div class="flex items-center justify-between gap-2">
                         <span class="flex items-center gap-2 text-lg font-bold tabular-nums">
-                            <Pictogramme nom="horloge" :taille="18" class="text-slate-500" /> {{ rdv.heure }} – {{ rdv.heureFin }}
+                            <Pictogramme nom="horloge" :taille="18" class="text-slate-500" /> {{ rdv.heure }} – {{ rdv.heureFin }}<span v-if="rdv.mode" class="text-sm text-slate-600"> · {{ rdv.mode }}</span>
                         </span>
                         <Badge :ton="ton(rdv.statutCode)">{{ rdv.statut }}</Badge>
                     </div>

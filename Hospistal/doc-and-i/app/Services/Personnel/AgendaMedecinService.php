@@ -49,6 +49,7 @@ final class AgendaMedecinService
                     'date' => $debut->locale('fr')->translatedFormat('l j F Y'),
                     'heure' => $debut->format('H:i'),
                     'heureFin' => $rdv->fin->setTimezone(DisponibilitesMedecinService::FUSEAU)->format('H:i'),
+                    'mode' => $rdv->mode?->libelle(),
                     'patient' => $relationDeSoin ? trim($rdv->patient->prenom.' '.mb_strtoupper((string) $rdv->patient->nom)) : null,
                     'motif' => $relationDeSoin ? $rdv->demande?->motif : null,
                     'statut' => self::libelle($rdv->statut),

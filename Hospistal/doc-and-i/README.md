@@ -248,6 +248,32 @@ page de vérification ?
 - Chaque lecture des certificats et résumés par le médecin est notée au
   journal des accès du patient.
 
+## Consultation par téléphone
+
+À la réservation, le patient choisit **en vidéo** (par défaut) ou **par
+téléphone** : le médecin l'appelle alors sur le numéro de son compte (vérifié
+par SMS), utile quand internet est faible. Même prix qu'en vidéo (à revoir si
+le client fixe un tarif propre).
+
+- Le patient n'ouvre rien : la page de son rendez-vous dit « le médecin va
+  vous appeler au … » ; le rappel SMS d'une heure aussi.
+- Le médecin ouvre la consultation depuis son agenda (dossier, note,
+  ordonnance, certificats, résumé), voit le numéro du patient, l'appelle,
+  puis touche **« Le patient a répondu »** : la consultation commence. Il la
+  termine après 2 minutes au moins, ou la déclare interrompue (patient
+  remboursé, RG-07). Le numéro n'est montré qu'au médecin de ce rendez-vous,
+  pendant l'ouverture de la consultation.
+- **Patient injoignable** : 10 minutes après l'heure, le médecin venu à
+  l'heure le constate s'il n'a pas noté d'appel (pas de remboursement).
+- **Médecin qui n'appelle pas** : 10 minutes après l'heure, le patient le
+  signale depuis la page de son rendez-vous (remboursement intégral).
+- À la fermeture de la salle, un appel jamais noté vaut absence du médecin
+  (le patient est remboursé) : c'est au médecin de noter l'appel.
+- **Limite connue (décision du client)** : aucune machine ne prouve que
+  l'appel a eu lieu ; le médecin le déclare. Une confirmation par le patient
+  (SMS ou bouton « j'ai bien été appelé ») ou un numéro d'appel masqué
+  fourni par l'opérateur renforcerait ce contrôle.
+
 ## Lancer les tests
 
 ```bash

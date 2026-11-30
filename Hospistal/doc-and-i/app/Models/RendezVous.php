@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -20,10 +21,17 @@ class RendezVous extends Model
 
     protected $guarded = ['*'];
 
+    /** Consultation par téléphone : le médecin appelle le patient, pas d'appel vidéo. */
+    public function estParTelephone(): bool
+    {
+        return $this->mode === ModeConsultation::Telephone;
+    }
+
     protected function casts(): array
     {
         return [
             'statut' => StatutRendezVous::class,
+            'mode' => ModeConsultation::class,
             'debut' => 'immutable_datetime',
             'fin' => 'immutable_datetime',
             'expire_le' => 'immutable_datetime',

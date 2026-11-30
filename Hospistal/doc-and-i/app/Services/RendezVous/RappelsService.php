@@ -91,7 +91,9 @@ class RappelsService
     {
         $debut = CreneauxService::local($rdv->debut);
         $heure = $debut->format('H:i');
-        $suite = ' Ouvrez l\'application quelques minutes avant.';
+        $suite = $rdv->estParTelephone()
+            ? ' Le medecin vous appellera sur ce numero.'
+            : ' Ouvrez l\'application quelques minutes avant.';
 
         if ($colonne === self::COLONNE_DERNIER) {
             return "MEDIHOME : rappel, votre consultation commence a {$heure}.".$suite;

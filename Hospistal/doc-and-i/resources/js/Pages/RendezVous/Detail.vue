@@ -2,8 +2,9 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Gabarit from '../../Composants/Gabarit.vue';
+import FinConsultation from '../../Composants/Consultation/FinConsultation.vue';
 
-const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object });
+const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object, telephone: { type: String, default: null } });
 const documents = computed(() => props.apres.ordonnances.length + props.apres.certificats.length);
 const paiementEnCours = computed(() => props.paiements.find((p) => p.en_cours) ?? null);
 
@@ -45,7 +46,7 @@ const texteRemboursement = computed(() => {
     <Head title="Mon rendez-vous" />
     <Gabarit>
         <h1 class="text-2xl font-bold first-letter:uppercase">{{ rendezVous.quand }}</h1>
-        <p class="mt-1 text-slate-700">{{ rendezVous.medecin }} · {{ rendezVous.type }} ({{ rendezVous.duree_minutes }} min)</p>
+        <p class="mt-1 text-slate-700">{{ rendezVous.medecin }} · {{ rendezVous.type }} ({{ rendezVous.duree_minutes }} min) · {{ rendezVous.mode_libelle }}</p>
         <p class="mt-1 text-slate-700">Prix : {{ rendezVous.prix }}</p>
         <p class="mt-1 text-sm text-slate-500">Heure de Kinshasa.</p>
 
@@ -65,6 +66,15 @@ const texteRemboursement = computed(() => {
             <p class="font-semibold text-vert-900">La salle de consultation est ouverte.</p>
             <Link :href="`/consultation/${rendezVous.id}`" class="bouton mt-3">Rejoindre la consultation</Link>
         </div>
+        <!-- Au téléphone : le patient n'ouvre rien, le médecin l'appelle sur son numéro vérifié. -->
+        <div v-if="actions.suivre_appel" class="mt-4 rounded-xl border border-vert-200 bg-vert-50 p-4">
+            <p class="font-semibold text-vert-900">Le médecin va vous appeler au {{ telephone }}.</p>
+            <p class="mt-1 text-sm text-slate-700">Gardez votre téléphone près de vous et répondez, même à un numéro inconnu.</p>
+            <FinConsultation class="mt-3" :rendez-vous-id="rendezVous.id" prefixe="/consultation" />
+        </div>
+        <p v-else-if="rendezVous.mode === 'telephone' && rendezVous.a_venir && !rendezVous.en_attente" class="mt-4 rounded-lg bg-white p-3 text-sm shadow-sm">
+            À l'heure du rendez-vous, le médecin vous appellera au {{ telephone }}.
+        </p>
         <p v-if="$page.props.errors.consultation" class="erreur mt-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert">{{ $page.props.errors.consultation }}</p>
 
         <!-- Après la consultation : le résumé du médecin et les documents émis. -->

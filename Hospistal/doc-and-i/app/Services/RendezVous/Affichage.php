@@ -2,6 +2,7 @@
 
 namespace App\Services\RendezVous;
 
+use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use App\Models\Medecin;
 use App\Models\RendezVous;
@@ -91,6 +92,8 @@ final class Affichage
             'quand' => self::dateHeure($rdv->debut),
             'medecin' => self::medecin($rdv->medecin),
             'type' => $rdv->typeConsultation->nom,
+            'mode' => ($rdv->mode ?? ModeConsultation::Video)->value,
+            'mode_libelle' => ($rdv->mode ?? ModeConsultation::Video)->libelle(),
             'a_venir' => $rdv->statut->occupeLeCreneau() && $rdv->fin > CarbonImmutable::now(),
             'en_attente' => $rdv->statut === StatutRendezVous::EnAttentePaiement,
         ];
