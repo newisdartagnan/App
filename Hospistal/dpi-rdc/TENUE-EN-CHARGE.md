@@ -19,11 +19,11 @@ chaque page GET de l'application chronométrée (148 pages).
 | Mon temps / temps d'un agent | 37 s | 1,4 s |
 | Analyse de l'attente | 19 s | 1,4 s |
 | Ordonnances (pharmacie) | 10 s, puis erreur | 0,13 s |
-| Rapport SNIS du mois | 8,8 s | 3,4 s |
+| Rapport SNIS du mois | 8,8 s | 3,1 s |
 | Statistiques | 7,6 s | 1,3 s |
 | Recherche globale | 1,3 s | 0,1 s |
 
-Les autres pages répondent en moins de 0,4 s (médiane : 74 ms).
+Les autres pages répondent en moins de 0,4 s (médiane : 72 ms).
 
 ## Ce qui a été corrigé
 
@@ -57,6 +57,19 @@ tournent (un rapport, une impression), tous les autres postes attendent.
 Le pool est maintenant de **24 processus** (`docker/php/zz-dpi-pool.conf`),
 avec OPcache réglé (`docker/php/dpi-performance.ini`), et PostgreSQL reçoit
 une mémoire de travail adaptée (`docker-compose.yml`).
+
+Mesure avec **20 postes simultanés** enchaînant des pages au hasard (dont
+les statistiques et le recouvrement), sur un serveur de 4 processeurs :
+
+| Processus PHP | Requêtes/s | Pages courantes, médiane | Pages courantes, 95 % |
+|---|---|---|---|
+| 1 | 3,4 | 5,7 s | 9,2 s |
+| 4 (≈ ancienne limite de 5) | 11,1 | 1,25 s | 3,1 s |
+| 16 | 11,5 | 0,43 s | 1,06 s |
+
+Le débit plafonne avec le nombre de processeurs, mais un rapport lourd ne
+bloque plus les autres postes : la page du guichet reste rapide pendant que
+la direction consulte ses statistiques.
 
 Réglages dans le `.env` (après modification : `docker compose up -d --build`) :
 
