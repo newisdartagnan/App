@@ -83,6 +83,8 @@ onBeforeUnmount(() => window.clearInterval(minuterie));
         <p v-if="etat.terminerDansSecondes" class="text-sm text-slate-600">
             La consultation pourra être terminée après encore {{ Math.ceil(etat.terminerDansSecondes / 60) }} minute(s) d'échange.
         </p>
+        <!-- Au téléphone, le serveur donne une aide qui parle d'appel ; en vidéo, l'aide générale. -->
+        <p v-else-if="etat.absenceAide" class="text-sm text-slate-600">{{ etat.absenceAide }}</p>
         <p v-else-if="!etat.actions.length && etat.absenceDisponibleA" class="text-sm text-slate-600">
             Si l'autre participant n'arrive pas, son absence pourra être constatée à partir de {{ etat.absenceDisponibleA }}.
         </p>

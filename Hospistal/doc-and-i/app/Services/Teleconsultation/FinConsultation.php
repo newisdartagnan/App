@@ -184,7 +184,7 @@ final class FinConsultation
     /**
      * Ce que l'écran de fin propose à CE participant, maintenant.
      *
-     * @return array{role: string, statut: ?string, libelle: string, actions: list<string>, absenceDisponibleA: ?string, terminerDansSecondes: ?int}
+     * @return array{role: string, statut: ?string, libelle: string, actions: list<string>, absenceDisponibleA: ?string, absenceAide: ?string, terminerDansSecondes: ?int}
      *
      * @throws AccesRefuse
      */
@@ -226,6 +226,8 @@ final class FinConsultation
             'libelle' => $consultation?->statut->libelle() ?? 'Salle pas encore ouverte',
             'actions' => $actions,
             'absenceDisponibleA' => $enAttenteJamaisEnsemble && $maintenant < $seuil ? $seuil->setTimezone('Africa/Kinshasa')->format('H:i') : null,
+            // En vidéo, l'écran garde son aide générale (« si l'autre participant n'arrive pas »).
+            'absenceAide' => null,
             'terminerDansSecondes' => $terminerDans ?: null,
         ];
     }
@@ -507,6 +509,8 @@ final class FinConsultation
             }
         }
 
+        $absenceA = $ouverte && $sansAppel && $maintenant < $seuil ? $seuil->setTimezone('Africa/Kinshasa')->format('H:i') : null;
+
         return [
             'role' => $role,
             'statut' => $consultation?->statut->value,
@@ -516,7 +520,11 @@ final class FinConsultation
                 default => $consultation->statut->libelle(),
             },
             'actions' => $actions,
-            'absenceDisponibleA' => $ouverte && $sansAppel && $maintenant < $seuil ? $seuil->setTimezone('Africa/Kinshasa')->format('H:i') : null,
+            'absenceDisponibleA' => $absenceA,
+            // Au téléphone, l'aide parle d'appel : le patient n'« arrive » pas, il attend l'appel.
+            'absenceAide' => $absenceA === null ? null : ($estMedecin
+                ? 'Si le patient ne répond pas, vous pourrez le noter injoignable à partir de '.$absenceA.'.'
+                : 'Si le médecin ne vous a pas appelé à '.$absenceA.', vous pourrez le signaler ici : vous serez remboursé.'),
             'terminerDansSecondes' => $terminerDans ?: null,
         ];
     }
