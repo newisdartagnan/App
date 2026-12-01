@@ -236,4 +236,70 @@ class ConfirmationAppelTest extends TestCase
         $this->commePersonnel($agent)->post($route, ['decision' => 'rembourser', 'motif' => 'Finalement non.'])->assertSessionHasErrors('contestation');
         $this->assertSame(0, Remboursement::count());
     }
+
+    // --- Information du médecin et du patient -----------------------------------------------------------
+
+    public function test_le_medecin_voit_dans_son_agenda_ou_en_est_la_confirmation_de_l_appel(): void
+    {
+        $etat = function (?string $attendu) {
+            $this->commePersonnel($this->medecinTel->user)->get(route('personnel.medecin.agenda'))->assertOk()
+                ->assertInertia(fn (AssertableInertia $page) => $page->component('Personnel/Medecin/Agenda')
+                    ->where('recentes.0.id', $this->rdv->id)->where('recentes.0.appel', $attendu));
+        };
+
+        $etat('En attente de la confirmation du patient');
+        $this->repondre('conteste');
+        $etat('Appel contesté par le patient : honoraires en attente de la caisse');
+
+        $this->commePersonnel($this->personnelActive('caisse'))->post(route('personnel.caisse.appels-contestes.traiter', $this->rdv), [
+            'decision' => 'maintenir', 'motif' => 'Journal d\'appels vérifié.',
+        ]);
+        $etat('Appel contesté, honoraires maintenus par la caisse');
+    }
+
+    public function test_appel_confirme_ou_delai_passe_dans_l_agenda_et_rien_en_video(): void
+    {
+        $this->repondre('confirme');
+        $this->commePersonnel($this->medecinTel->user)->get(route('personnel.medecin.agenda'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('recentes.0.appel', 'Appel confirmé par le patient'));
+
+        Consultation::query()->update(['appel_confirmation' => null, 'appel_confirmation_le' => null]);
+        $this->travelTo($this->lundi('09:20')->addHours(73));
+        $this->commePersonnel($this->medecinTel->user)->get(route('personnel.medecin.agenda'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('recentes.0.appel', null));
+
+        $this->rdv->forceFill(['mode' => ModeConsultation::Video])->save();
+        $this->travelTo($this->lundi('10:00'));
+        $this->commePersonnel($this->medecinTel->user)->get(route('personnel.medecin.agenda'))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('recentes.0.appel', null));
+    }
+
+    public function test_le_patient_est_prevenu_par_sms_de_la_decision_de_la_caisse(): void
+    {
+        $sms = new EnvoyeurSmsFactice;
+        $this->app->instance(EnvoyeurSms::class, $sms);
+        $this->repondre('conteste');
+        $route = route('personnel.caisse.appels-contestes.traiter', $this->rdv);
+
+        $this->commePersonnel($this->personnelActive('caisse'))->post($route, ['decision' => 'rembourser', 'motif' => 'Aucun appel trouvé.'])->assertSessionHasNoErrors();
+
+        $this->assertSame([['telephone' => $this->patientTel->telephone,
+            'message' => 'MEDIHOME : apres verification, votre consultation va etre remboursee. Un SMS vous previendra de l\'envoi.']], $sms->envoyes);
+        $this->actingAs($this->patientTel)->get(route('rdv.voir', $this->rdv))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('confirmationAppel.reponse', 'Vous avez signalé ne pas avoir été appelé : après vérification, vous allez être remboursé.'));
+    }
+
+    public function test_sms_quand_la_caisse_maintient_les_honoraires(): void
+    {
+        $sms = new EnvoyeurSmsFactice;
+        $this->app->instance(EnvoyeurSms::class, $sms);
+        $this->repondre('conteste');
+
+        $this->commePersonnel($this->personnelActive('caisse'))->post(route('personnel.caisse.appels-contestes.traiter', $this->rdv),
+            ['decision' => 'maintenir', 'motif' => 'Journal d\'appels vérifié.'])->assertSessionHasNoErrors();
+
+        $this->assertSame('MEDIHOME : apres verification, l\'appel du medecin est confirme. Pour toute question, contactez MEDIHOME.', $sms->envoyes[0]['message'] ?? null);
+        $this->actingAs($this->patientTel)->get(route('rdv.voir', $this->rdv))
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('confirmationAppel.reponse', 'Vous avez signalé ne pas avoir été appelé : après vérification, l\'appel du médecin a été confirmé.'));
+    }
 }

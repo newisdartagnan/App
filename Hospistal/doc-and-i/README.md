@@ -278,6 +278,8 @@ le client fixe un tarif propre).
   bloque les honoraires jusqu'à la décision de la caisse (« Appels
   contestés ») : maintenir les honoraires, ou demander le remboursement du
   patient (validé par un second agent). Décision et motif sont tracés.
+  Le patient est prévenu de la décision par SMS ; le médecin voit l'état de
+  la confirmation dans son agenda (« Consultations terminées »).
 
 ## Lancer les tests
 

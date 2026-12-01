@@ -120,6 +120,8 @@ const ton = (code) => ({
                         <span class="block font-medium">{{ rdv.patient }}</span>
                         <span class="block text-sm text-slate-600"><span class="first-letter:uppercase">{{ rdv.date }}</span>, {{ rdv.heure }}</span>
                         <span class="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium" :class="NOTES[rdv.note].classe">{{ NOTES[rdv.note].libelle }}</span>
+                        <!-- Au téléphone : confirmation de l'appel par le patient (vos honoraires en dépendent). -->
+                        <span v-if="rdv.appel" class="mt-1 block text-xs" :class="rdv.appel.startsWith('Appel contesté par') ? 'font-semibold text-amber-800' : 'text-slate-600'">{{ rdv.appel }}</span>
                     </span>
                     <Link :href="`/personnel/medecin/rendez-vous/${rdv.id}/note`" class="bouton-secondaire w-auto">Note</Link>
                 </li>

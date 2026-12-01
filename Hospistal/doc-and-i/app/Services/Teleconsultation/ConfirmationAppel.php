@@ -12,10 +12,13 @@ use App\Models\RendezVous;
 use App\Models\User;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\Paiement\RemboursementService;
+use App\Sms\EnvoyeurSms;
 use App\Support\Montant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * « J'ai bien été appelé » : au téléphone, aucune machine ne prouve l'appel
@@ -89,12 +92,33 @@ final class ConfirmationAppel
             'question' => $consultation->appel_confirmation === null && CarbonImmutable::now() <= self::limite($consultation),
             'reponse' => match ($consultation->appel_confirmation) {
                 self::CONFIRME => 'Vous avez confirmé avoir été appelé.',
-                self::CONTESTE => $consultation->contestation_decision === null
-                    ? 'Vous avez signalé ne pas avoir été appelé : la caisse vérifie et vous tiendra informé.'
-                    : 'Vous avez signalé ne pas avoir été appelé : votre signalement a été traité.',
+                self::CONTESTE => match ($consultation->contestation_decision) {
+                    self::REMBOURSER => 'Vous avez signalé ne pas avoir été appelé : après vérification, vous allez être remboursé.',
+                    self::MAINTENIR => 'Vous avez signalé ne pas avoir été appelé : après vérification, l\'appel du médecin a été confirmé.',
+                    default => 'Vous avez signalé ne pas avoir été appelé : la caisse vérifie et vous tiendra informé.',
+                },
                 default => null,
             },
         ];
+    }
+
+    /** Ce que l'agenda montre au médecin pour une consultation par téléphone terminée ; null sinon. */
+    public static function pourLeMedecin(RendezVous $rdv, ?Consultation $consultation): ?string
+    {
+        if (! $rdv->estParTelephone() || $consultation?->statut !== StatutConsultation::Terminee || $consultation->fin_le === null) {
+            return null;
+        }
+
+        return match (true) {
+            $consultation->appel_confirmation === self::CONFIRME => 'Appel confirmé par le patient',
+            $consultation->appel_confirmation === self::CONTESTE => match ($consultation->contestation_decision) {
+                self::MAINTENIR => 'Appel contesté, honoraires maintenus par la caisse',
+                self::REMBOURSER => 'Appel contesté : patient remboursé, pas d\'honoraires',
+                default => 'Appel contesté par le patient : honoraires en attente de la caisse',
+            },
+            CarbonImmutable::now() <= self::limite($consultation) => 'En attente de la confirmation du patient',
+            default => null,
+        };
     }
 
     /**
@@ -139,7 +163,7 @@ final class ConfirmationAppel
     {
         $motif = trim($motif);
 
-        return DB::transaction(function () use ($agent, $rdv, $decision, $motif) {
+        $consultation = DB::transaction(function () use ($agent, $rdv, $decision, $motif) {
             $rdv = RendezVous::whereKey($rdv->id)->lockForUpdate()->firstOrFail();
             $consultation = Consultation::where('rendez_vous_id', $rdv->id)->lockForUpdate()->first();
             if ($consultation?->appel_confirmation !== self::CONTESTE) {
@@ -173,6 +197,23 @@ final class ConfirmationAppel
 
             return $consultation;
         });
+
+        $this->prevenirPatient($rdv->fresh('patient'), $decision);
+
+        return $consultation;
+    }
+
+    /** NOT-02 : SMS sans donnée de santé ; une panne SMS ne défait pas la décision (journal sans numéro). */
+    private function prevenirPatient(RendezVous $rdv, string $decision): void
+    {
+        $texte = $decision === self::REMBOURSER
+            ? 'MEDIHOME : apres verification, votre consultation va etre remboursee. Un SMS vous previendra de l\'envoi.'
+            : 'MEDIHOME : apres verification, l\'appel du medecin est confirme. Pour toute question, contactez MEDIHOME.';
+        try {
+            app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, $texte);
+        } catch (Throwable $erreur) {
+            Log::warning('SMS de décision sur un appel contesté non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
+        }
     }
 
     private static function limite(Consultation $consultation): CarbonImmutable

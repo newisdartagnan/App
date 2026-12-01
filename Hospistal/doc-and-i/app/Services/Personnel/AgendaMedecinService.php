@@ -8,6 +8,7 @@ use App\Models\Medecin;
 use App\Models\NoteConsultation;
 use App\Models\RendezVous;
 use App\Services\Teleconsultation\AccesConsultation;
+use App\Services\Teleconsultation\ConfirmationAppel;
 
 /**
  * Agenda du médecin (lecture seule pour ce lot) : ses rendez-vous à venir,
@@ -81,8 +82,10 @@ final class AgendaMedecinService
             ->limit(self::LIMITE)
             ->get();
         $notes = NoteConsultation::whereIn('rendez_vous_id', $rendezVous->pluck('id'))->get(['rendez_vous_id', 'signee_le'])->keyBy('rendez_vous_id');
+        // Au téléphone : où en est la confirmation de l'appel par le patient (honoraires).
+        $salles = Consultation::whereIn('rendez_vous_id', $rendezVous->pluck('id'))->get()->keyBy('rendez_vous_id');
 
-        return $rendezVous->map(function (RendezVous $rdv) use ($notes) {
+        return $rendezVous->map(function (RendezVous $rdv) use ($notes, $salles) {
             $debut = $rdv->debut->setTimezone(DisponibilitesMedecinService::FUSEAU);
             $note = $notes->get($rdv->id);
 
@@ -92,6 +95,7 @@ final class AgendaMedecinService
                 'heure' => $debut->format('H:i'),
                 'patient' => trim($rdv->patient->prenom.' '.mb_strtoupper((string) $rdv->patient->nom)),
                 'note' => $note === null ? 'a_rediger' : ($note->signee_le ? 'signee' : 'brouillon'),
+                'appel' => ConfirmationAppel::pourLeMedecin($rdv, $salles->get($rdv->id)),
             ];
         })->all();
     }
