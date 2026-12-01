@@ -249,4 +249,28 @@ class ConsultationTelephoneTest extends TestCase
 
         $this->assertSame('MEDIHOME : rappel, votre consultation commence a 09:00. Le medecin vous appellera sur ce numero.', $sms->envoyes[0]['message'] ?? null);
     }
+
+    public function test_l_aide_sur_l_absence_parle_d_appel_au_patient_et_au_medecin(): void
+    {
+        $this->medecinOuvreLaPage();
+        $this->travelTo($this->lundi('09:02'));
+
+        $this->commePatientRdv()->getJson($this->adresse('consultation.fin'))->assertOk()
+            ->assertJsonPath('absenceDisponibleA', '09:10')
+            ->assertJsonPath('absenceAide', 'Si le médecin ne vous a pas appelé à 09:10, vous pourrez le signaler ici : vous serez remboursé.');
+        $this->commeMedecinRdv()->getJson($this->adresse('personnel.medecin.consultation.fin'))->assertOk()
+            ->assertJsonPath('absenceAide', 'Si le patient ne répond pas, vous pourrez le noter injoignable à partir de 09:10.');
+
+        // Une fois le délai passé, le bouton remplace l'aide.
+        $this->travelTo($this->lundi('09:10'));
+        $this->commePatientRdv()->getJson($this->adresse('consultation.fin'))->assertOk()->assertJsonPath('absenceAide', null);
+    }
+
+    public function test_en_video_l_aide_reste_celle_de_la_salle(): void
+    {
+        $this->rdv->forceFill(['mode' => ModeConsultation::Video])->save();
+        $this->commePatientRdv()->get($this->adresse('consultation'))->assertOk();
+
+        $this->commePatientRdv()->getJson($this->adresse('consultation.fin'))->assertOk()->assertJsonPath('absenceAide', null);
+    }
 }
