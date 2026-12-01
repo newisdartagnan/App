@@ -5,6 +5,7 @@ namespace App\Services\RendezVous;
 use App\Enums\MotifRemboursement;
 use App\Enums\StatutConsultation;
 use App\Enums\StatutPaiement;
+use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use App\Models\Consultation;
 use App\Models\DemandeConsultation;
@@ -120,11 +121,11 @@ class ReservationService
      *
      * @throws ReservationRefusee
      */
-    public function reserver(DemandeConsultation $demande, Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut): RendezVous
+    public function reserver(DemandeConsultation $demande, Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut, ModeConsultation $mode = ModeConsultation::Video): RendezVous
     {
         $debut = CreneauxService::local($debut);
 
-        return $this->traduireViolations(fn () => DB::transaction(function () use ($demande, $medecin, $type, $debut) {
+        return $this->traduireViolations(fn () => DB::transaction(function () use ($demande, $medecin, $type, $debut, $mode) {
             $this->verrouillerMedecin($medecin->id);
 
             $demande = DemandeConsultation::whereKey($demande->id)->lockForUpdate()->firstOrFail();
@@ -153,6 +154,8 @@ class ReservationService
                 'expire_le' => $maintenant->addMinutes((int) config('doc-and-i.rendez_vous.delai_paiement_minutes')),
                 'prix' => $type->prix,
                 'devise' => $type->devise,
+                // Même prix en vidéo et au téléphone (à revoir si le client fixe un tarif propre).
+                'mode' => $mode,
             ])->save();
 
             $demande->specialite_id = $type->specialite_id;

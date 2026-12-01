@@ -28,6 +28,8 @@ defineProps({ tauxDuJour: String, aFaire: Object });
                           :couleur="aFaire.ecarts > 0 ? 'rouge' : 'vert'" href="/personnel/caisse/rapprochement" />
             <TuileChiffre :valeur="aFaire.reversements" libelle="reversements à payer" pictogramme="portefeuille"
                           couleur="marque" href="/personnel/caisse/reversements" />
+            <TuileChiffre :valeur="aFaire.appelsContestes" libelle="appels contestés par un patient" pictogramme="telephone"
+                          :couleur="aFaire.appelsContestes > 0 ? 'ambre' : 'vert'" href="/personnel/caisse/appels-contestes" />
         </div>
     </GabaritPersonnel>
 </template>

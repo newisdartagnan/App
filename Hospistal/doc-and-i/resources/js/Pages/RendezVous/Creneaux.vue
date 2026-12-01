@@ -15,7 +15,7 @@ const props = defineProps({
 });
 
 const choisi = ref(null);
-const form = useForm({ medecin_id: null, type_consultation_id: props.type.id, debut: null });
+const form = useForm({ medecin_id: null, type_consultation_id: props.type.id, debut: null, mode: 'video' });
 const premierDisponible = computed(() => props.medecin === null);
 
 const choisir = (creneau) => {
@@ -49,6 +49,18 @@ const reserver = () => form.post(`/consultation/demandes/${props.demande.id}/res
                 {{ choisi.heure }}<template v-if="choisi.medecin"> avec {{ choisi.medecin }}</template>.
                 Le créneau vous est gardé {{ delaiPaiementMinutes }} minutes, le temps de payer.
             </p>
+            <fieldset class="mt-3">
+                <legend class="text-sm font-semibold text-slate-800">Comment voulez-vous être consulté ?</legend>
+                <label class="mt-1 flex items-start gap-2">
+                    <input v-model="form.mode" type="radio" value="video" class="mt-1">
+                    <span>En vidéo, dans l'application</span>
+                </label>
+                <label class="mt-1 flex items-start gap-2">
+                    <input v-model="form.mode" type="radio" value="telephone" class="mt-1">
+                    <span>Par téléphone : le médecin vous appelle sur votre numéro (utile si internet est faible)</span>
+                </label>
+                <p v-if="form.errors.mode" class="erreur">{{ form.errors.mode }}</p>
+            </fieldset>
             <button type="button" class="bouton mt-2" :disabled="form.processing" @click="reserver">Réserver ce créneau</button>
         </div>
 

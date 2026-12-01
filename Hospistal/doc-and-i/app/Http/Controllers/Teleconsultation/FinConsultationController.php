@@ -16,6 +16,17 @@ class FinConsultationController extends ConsultationJsonController
         return $this->repondre(fn () => $this->fin->etat($request->user(), $this->rendezVous($rendezVous)));
     }
 
+    /** Au téléphone : le médecin a joint le patient. */
+    public function appelRepondu(Request $request, string $rendezVous): Response
+    {
+        return $this->repondre(function () use ($request, $rendezVous) {
+            $rdv = $this->rendezVous($rendezVous);
+            $this->fin->appelRepondu($request->user(), $rdv);
+
+            return $this->fin->etat($request->user(), $rdv->fresh()) + ['message' => 'Appel noté : la consultation a commencé.'];
+        });
+    }
+
     public function terminer(Request $request, string $rendezVous): Response
     {
         return $this->repondre(function () use ($request, $rendezVous) {

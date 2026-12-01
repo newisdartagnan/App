@@ -6,10 +6,14 @@ use App\Console\Commands\PreparerDemonstration;
 use App\Enums\StatutBonExamen;
 use App\Models\AuthentificationPersonnel;
 use App\Models\BonExamen;
+use App\Models\CertificatMedical;
 use App\Models\Ordonnance;
 use App\Models\Remboursement;
+use App\Models\ResumeConsultation;
 use App\Models\User;
+use App\Services\Dossier\CertificatService;
 use App\Services\Dossier\OrdonnanceService;
+use App\Services\Dossier\ResumeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -44,6 +48,11 @@ class DemonstrationTest extends TestCase
 
         $this->assertSame(1, Ordonnance::count(), 'Rejouée sans doublon.');
         $this->assertTrue(app(OrdonnanceService::class)->estAuthentique(Ordonnance::with('lignes')->first()));
+        // Certificat de repos et résumé pour la patiente, scellés.
+        $this->assertSame(1, CertificatMedical::count());
+        $this->assertTrue(CertificatService::estAuthentique(CertificatMedical::sole()));
+        $this->assertSame(1, ResumeConsultation::count());
+        $this->assertTrue(ResumeService::estAuthentique(ResumeConsultation::sole()));
         $this->assertSame(1, Remboursement::where('statut', 'a_valider')->count());
         $this->assertSame(3, User::role('patient')->count());
 

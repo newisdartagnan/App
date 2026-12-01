@@ -221,6 +221,66 @@ nouvelle ordonnance la corrige). Faut-il une révocation par le médecin
 (motif, date) et une marque de délivrance (par qui, quand), visibles sur la
 page de vérification ?
 
+## Certificats médicaux et résumé de consultation
+
+- **Certificats** : le médecin du rendez-vous, pendant la consultation ou
+  après (consultation terminée), émet une attestation de consultation, un
+  certificat de repos ou un certificat d'aptitude (apte, apte avec
+  restrictions, inapte). « Signer et émettre » lui donne un numéro
+  `CM-AAAA-NNNNNN` sans trou, un sceau et un code de vérification ; il ne se
+  modifie plus (une erreur se corrige par un nouveau). Le patient reçoit un
+  SMS sans contenu médical et le retrouve dans « Mes certificats » (PDF avec
+  QR code). L'employeur ou l'école scanne le QR code : la page publique
+  `/verification-certificat/{code}` dit s'il est authentique ou altéré, et ne
+  montre le patient que par ses initiales.
+- **Repos** : jamais antidaté (au plus tôt le jour de la consultation),
+  début au plus 7 jours après, **15 jours au plus** (`CERTIFICAT_REPOS_JOURS_MAX`) :
+  au-delà, le patient doit être revu. **Durée à confirmer par le client.**
+- Le certificat ne porte aucun diagnostic (secret médical) ; l'écran le
+  rappelle au médecin pour les mentions libres.
+- **Résumé pour le patient** : en fin de consultation, le médecin envoie en
+  mots simples ce que le patient doit retenir (ce qui a été vu, quoi faire,
+  quand reconsulter ou aller aux urgences, prochain contrôle). Signé, non
+  modifiable : une correction est un nouveau résumé. Le patient le lit sur la
+  page de son rendez-vous, avec les liens vers ses ordonnances et
+  certificats de ce rendez-vous. La note de consultation (DOS-02) reste le
+  document médical.
+- Chaque lecture des certificats et résumés par le médecin est notée au
+  journal des accès du patient.
+
+## Consultation par téléphone
+
+À la réservation, le patient choisit **en vidéo** (par défaut) ou **par
+téléphone** : le médecin l'appelle alors sur le numéro de son compte (vérifié
+par SMS), utile quand internet est faible. Même prix qu'en vidéo (à revoir si
+le client fixe un tarif propre).
+
+- Le patient n'ouvre rien : la page de son rendez-vous dit « le médecin va
+  vous appeler au … » ; le rappel SMS d'une heure aussi.
+- Le médecin ouvre la consultation depuis son agenda (dossier, note,
+  ordonnance, certificats, résumé), voit le numéro du patient, l'appelle,
+  puis touche **« Le patient a répondu »** : la consultation commence. Il la
+  termine après 2 minutes au moins, ou la déclare interrompue (patient
+  remboursé, RG-07). Le numéro n'est montré qu'au médecin de ce rendez-vous,
+  pendant l'ouverture de la consultation.
+- **Patient injoignable** : 10 minutes après l'heure, le médecin venu à
+  l'heure le constate s'il n'a pas noté d'appel (pas de remboursement).
+- **Médecin qui n'appelle pas** : 10 minutes après l'heure, le patient le
+  signale depuis la page de son rendez-vous (remboursement intégral).
+- À la fermeture de la salle, un appel jamais noté vaut absence du médecin
+  (le patient est remboursé) : c'est au médecin de noter l'appel.
+- **« J'ai bien été appelé »** : aucune machine ne prouve l'appel, le médecin
+  le déclare. À la fin, le patient reçoit un SMS et répond sur la page de son
+  rendez-vous : « Oui, j'ai bien été appelé » ou « Non, je n'ai pas été
+  appelé », une seule fois, dans les **72 heures** (`TLC_CONFIRMATION_APPEL_HEURES`).
+  Les honoraires du médecin (reversement) attendent : appel confirmé, ou
+  délai passé sans réponse (le silence vaut accord). Un appel **contesté**
+  bloque les honoraires jusqu'à la décision de la caisse (« Appels
+  contestés ») : maintenir les honoraires, ou demander le remboursement du
+  patient (validé par un second agent). Décision et motif sont tracés.
+  Le patient est prévenu de la décision par SMS ; le médecin voit l'état de
+  la confirmation dans son agenda (« Consultations terminées »).
+
 ## Lancer les tests
 
 ```bash

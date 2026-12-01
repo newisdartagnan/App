@@ -71,13 +71,14 @@ class AutorisationParcoursTest extends TestCase
             ['POST', route('rdv.annuler', $this->rendezVous), ['motif' => 'intrus']],
             ['GET', route('rdv.report', $this->rendezVous), []],
             ['POST', route('rdv.reporter', $this->rendezVous), ['debut' => $this->lundi('11:00')->addDay()->toIso8601String()]],
+            ['POST', route('rdv.appel.repondre', $this->rendezVous), ['reponse' => 'conteste']],
         ];
     }
 
     public function test_chaque_route_a_objet_du_parcours_est_couverte_par_ce_test(): void
     {
         $couvertes = ['rdv.demande.urgence', 'rdv.demande.choix', 'rdv.demande.creneaux', 'rdv.demande.reserver',
-            'rdv.piece-jointe', 'rdv.voir', 'rdv.annuler', 'rdv.report', 'rdv.reporter'];
+            'rdv.piece-jointe', 'rdv.voir', 'rdv.annuler', 'rdv.report', 'rdv.reporter', 'rdv.appel.repondre'];
         $sansObjet = ['rdv.demande.creer', 'rdv.demande.enregistrer', 'rdv.index'];
 
         $toutes = collect(Route::getRoutes()->getRoutesByName())->keys()->filter(fn ($nom) => str_starts_with($nom, 'rdv.'))->values();

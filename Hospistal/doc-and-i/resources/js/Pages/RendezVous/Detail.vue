@@ -2,8 +2,16 @@
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Gabarit from '../../Composants/Gabarit.vue';
+import FinConsultation from '../../Composants/Consultation/FinConsultation.vue';
 
-const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array });
+const props = defineProps({ rendezVous: Object, demande: Object, actions: Object, paiements: Array, apres: Object, telephone: { type: String, default: null }, confirmationAppel: { type: Object, default: null } });
+const reponseAppel = useForm({ reponse: '' });
+const repondreAppel = (reponse) => {
+    if (reponse === 'conteste' && !window.confirm('Le médecin ne vous a pas appelé ? La caisse va vérifier ; vous pourrez être remboursé.')) return;
+    reponseAppel.reponse = reponse;
+    reponseAppel.post(`/mes-rendez-vous/${props.rendezVous.id}/appel`, { preserveScroll: true });
+};
+const documents = computed(() => props.apres.ordonnances.length + props.apres.certificats.length);
 const paiementEnCours = computed(() => props.paiements.find((p) => p.en_cours) ?? null);
 
 // Compte à rebours depuis la durée donnée par le serveur : l'horloge du téléphone peut être fausse.
@@ -44,7 +52,7 @@ const texteRemboursement = computed(() => {
     <Head title="Mon rendez-vous" />
     <Gabarit>
         <h1 class="text-2xl font-bold first-letter:uppercase">{{ rendezVous.quand }}</h1>
-        <p class="mt-1 text-slate-700">{{ rendezVous.medecin }} · {{ rendezVous.type }} ({{ rendezVous.duree_minutes }} min)</p>
+        <p class="mt-1 text-slate-700">{{ rendezVous.medecin }} · {{ rendezVous.type }} ({{ rendezVous.duree_minutes }} min) · {{ rendezVous.mode_libelle }}</p>
         <p class="mt-1 text-slate-700">Prix : {{ rendezVous.prix }}</p>
         <p class="mt-1 text-sm text-slate-500">Heure de Kinshasa.</p>
 
@@ -64,7 +72,57 @@ const texteRemboursement = computed(() => {
             <p class="font-semibold text-vert-900">La salle de consultation est ouverte.</p>
             <Link :href="`/consultation/${rendezVous.id}`" class="bouton mt-3">Rejoindre la consultation</Link>
         </div>
+        <!-- Au téléphone : le patient n'ouvre rien, le médecin l'appelle sur son numéro vérifié. -->
+        <div v-if="actions.suivre_appel" class="mt-4 rounded-xl border border-vert-200 bg-vert-50 p-4">
+            <p class="font-semibold text-vert-900">Le médecin va vous appeler au {{ telephone }}.</p>
+            <p class="mt-1 text-sm text-slate-700">Gardez votre téléphone près de vous et répondez, même à un numéro inconnu.</p>
+            <FinConsultation class="mt-3" :rendez-vous-id="rendezVous.id" prefixe="/consultation" />
+        </div>
+        <p v-else-if="rendezVous.mode === 'telephone' && rendezVous.a_venir && !rendezVous.en_attente" class="mt-4 rounded-lg bg-white p-3 text-sm shadow-sm">
+            À l'heure du rendez-vous, le médecin vous appellera au {{ telephone }}.
+        </p>
         <p v-if="$page.props.errors.consultation" class="erreur mt-4 rounded-xl border border-red-200 bg-red-50 p-3" role="alert">{{ $page.props.errors.consultation }}</p>
+
+        <!-- Au téléphone, consultation terminée : le patient confirme ou conteste l'appel (une fois, 72 h). -->
+        <section v-if="confirmationAppel && (confirmationAppel.question || confirmationAppel.reponse)" class="mt-4 carte p-4">
+            <template v-if="confirmationAppel.question">
+                <h2 class="font-semibold">Le médecin vous a-t-il bien appelé ?</h2>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="bouton w-auto" :disabled="reponseAppel.processing" @click="repondreAppel('confirme')">Oui, j'ai bien été appelé</button>
+                    <button type="button" class="bouton-secondaire w-auto" :disabled="reponseAppel.processing" @click="repondreAppel('conteste')">Non, je n'ai pas été appelé</button>
+                </div>
+            </template>
+            <p v-else class="text-slate-700">{{ confirmationAppel.reponse }}</p>
+            <p v-if="$page.props.errors.appel" class="erreur mt-2" role="alert">{{ $page.props.errors.appel }}</p>
+        </section>
+
+        <!-- Après la consultation : le résumé du médecin et les documents émis. -->
+        <section v-if="apres.resumes.length || documents" class="mt-4 carte p-4">
+            <h2 class="font-semibold">Après la consultation</h2>
+            <article v-for="r in apres.resumes" :key="r.id" class="mt-3 space-y-2 border-t border-slate-200 pt-3 first:border-0 first:pt-0">
+                <p class="text-sm text-slate-600"><span class="first-letter:uppercase">{{ r.signeLe }}</span> · {{ r.medecin }}</p>
+                <p class="whitespace-pre-wrap">{{ r.synthese }}</p>
+                <div v-if="r.conseils">
+                    <p class="font-semibold">Ce que vous devez faire</p>
+                    <p class="whitespace-pre-wrap">{{ r.conseils }}</p>
+                </div>
+                <div v-if="r.signesAlerte" class="rounded-lg border border-red-200 bg-red-50 p-3 text-red-900">
+                    <p class="font-semibold">Reconsultez ou allez aux urgences si :</p>
+                    <p class="whitespace-pre-wrap">{{ r.signesAlerte }}</p>
+                </div>
+                <p v-if="r.controle"><span class="font-semibold">Prochain contrôle :</span> {{ r.controle }}</p>
+            </article>
+            <p v-if="apres.resumes.length > 1" class="mt-2 text-xs text-slate-600">Le dernier résumé remplace les précédents.</p>
+            <ul v-if="documents" class="mt-3 space-y-1">
+                <li v-for="o in apres.ordonnances" :key="o.id">
+                    <a :href="`/mes-ordonnances/${o.id}/pdf`" class="text-marque-800 underline">Ordonnance {{ o.numero }}</a>
+                </li>
+                <li v-for="c in apres.certificats" :key="c.id">
+                    <a :href="`/mes-certificats/${c.id}/pdf`" class="text-marque-800 underline">{{ c.type }} {{ c.numero }}</a>
+                    <span v-if="c.periode" class="text-sm text-slate-600"> · repos {{ c.periode }}</span>
+                </li>
+            </ul>
+        </section>
 
         <section v-if="paiements.some((p) => p.statut === 'reussi')" class="mt-4 carte p-4">
             <h2 class="font-semibold">Paiement</h2>

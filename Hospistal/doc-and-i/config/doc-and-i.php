@@ -86,6 +86,9 @@ return [
         // caractères au moins), hors base et hors dépôt. La changer rend les
         // documents déjà signés « altérés » : rotation par version seulement.
         'secret_signature' => env('DOSSIER_SECRET_SIGNATURE'),
+        // Durée maximale d'un certificat de repos (jours, début et fin compris) :
+        // au-delà, le patient doit être revu. Valeur à confirmer par le client.
+        'certificat_repos_jours_max' => (int) env('CERTIFICAT_REPOS_JOURS_MAX', 15),
     ],
 
     /*
@@ -111,6 +114,9 @@ return [
         'presence_intervalle_secondes' => 15,
         'presence_tolerance_secondes' => 45,
         'duree_minimale_secondes' => 120,
+        // Téléphone : délai pour que le patient confirme ou conteste l'appel ; au-delà,
+        // son silence vaut accord et les honoraires peuvent être reversés.
+        'confirmation_appel_heures' => (int) env('TLC_CONFIRMATION_APPEL_HEURES', 72),
         // Signaux WebRTC : taille et débit bornés (une offre SDP fait quelques Ko).
         'signal_octets_max' => 16 * 1024,
         'signaux_par_minute' => 240,

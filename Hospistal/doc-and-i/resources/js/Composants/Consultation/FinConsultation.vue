@@ -20,10 +20,11 @@ const envoi = ref(false);
 let minuterie = null;
 
 const ACTIONS = {
+    appel_repondu: { libelle: 'Le patient a répondu', chemin: 'appel-repondu', confirmation: 'Le patient a décroché : noter le début de la consultation ?', classe: 'bouton' },
     terminer: { libelle: 'Terminer la consultation', chemin: 'terminer', confirmation: 'Terminer la consultation ? Elle ne pourra plus reprendre.', classe: 'bouton' },
     interrompre: { libelle: 'Consultation interrompue', chemin: 'interruption', confirmation: 'L\'appel est coupé pour de bon ou l\'échange n\'a pas pu avoir lieu ? Le patient sera remboursé intégralement et pourra reprendre un créneau.', classe: 'bouton-secondaire' },
-    patient_absent: { libelle: 'Constater l\'absence du patient', chemin: 'patient-absent', confirmation: 'Le patient n\'est pas venu : constater son absence ? Il ne sera pas remboursé.', classe: 'bouton-secondaire' },
-    medecin_absent: { libelle: 'Le médecin n\'est pas venu', chemin: 'medecin-absent', confirmation: 'Signaler que le médecin n\'est pas venu ? Vous serez remboursé intégralement.', classe: 'bouton-secondaire' },
+    patient_absent: { libelle: 'Constater l\'absence du patient (injoignable)', chemin: 'patient-absent', confirmation: 'Le patient n\'est pas venu : constater son absence ? Il ne sera pas remboursé.', classe: 'bouton-secondaire' },
+    medecin_absent: { libelle: 'Le médecin n\'est pas venu ou ne m\'a pas appelé', chemin: 'medecin-absent', confirmation: 'Signaler que le médecin n\'est pas venu ou ne vous a pas appelé ? Vous serez remboursé intégralement.', classe: 'bouton-secondaire' },
 };
 
 const FINAUX = ['terminee', 'interrompue', 'patient_absent', 'medecin_absent'];

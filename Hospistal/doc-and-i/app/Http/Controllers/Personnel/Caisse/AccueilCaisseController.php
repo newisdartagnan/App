@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Personnel\Caisse;
 
 use App\Enums\StatutRemboursement;
+use App\Models\Consultation;
 use App\Models\EcartRapprochement;
 use App\Models\Remboursement;
 use App\Models\Reversement;
@@ -24,6 +25,7 @@ class AccueilCaisseController extends ControleurCaisse
                 'remboursements' => Remboursement::where('statut', StatutRemboursement::AValider->value)->count(),
                 'ecarts' => EcartRapprochement::where('statut', 'ouvert')->count(),
                 'reversements' => Reversement::where('statut', 'prepare')->count(),
+                'appelsContestes' => Consultation::where('appel_confirmation', 'conteste')->whereNull('contestation_decision')->count(),
             ],
         ]);
     }

@@ -73,7 +73,7 @@ const ton = (code) => ({
                     :class="rdv.statutCode === 'confirme' ? 'border-l-vert-600' : 'border-l-slate-200'">
                     <div class="flex items-center justify-between gap-2">
                         <span class="flex items-center gap-2 text-lg font-bold tabular-nums">
-                            <Pictogramme nom="horloge" :taille="18" class="text-slate-500" /> {{ rdv.heure }} – {{ rdv.heureFin }}
+                            <Pictogramme nom="horloge" :taille="18" class="text-slate-500" /> {{ rdv.heure }} – {{ rdv.heureFin }}<span v-if="rdv.mode" class="text-sm text-slate-600"> · {{ rdv.mode }}</span>
                         </span>
                         <Badge :ton="ton(rdv.statutCode)">{{ rdv.statut }}</Badge>
                     </div>
@@ -120,6 +120,8 @@ const ton = (code) => ({
                         <span class="block font-medium">{{ rdv.patient }}</span>
                         <span class="block text-sm text-slate-600"><span class="first-letter:uppercase">{{ rdv.date }}</span>, {{ rdv.heure }}</span>
                         <span class="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium" :class="NOTES[rdv.note].classe">{{ NOTES[rdv.note].libelle }}</span>
+                        <!-- Au téléphone : confirmation de l'appel par le patient (vos honoraires en dépendent). -->
+                        <span v-if="rdv.appel" class="mt-1 block text-xs" :class="rdv.appel.startsWith('Appel contesté par') ? 'font-semibold text-amber-800' : 'text-slate-600'">{{ rdv.appel }}</span>
                     </span>
                     <Link :href="`/personnel/medecin/rendez-vous/${rdv.id}/note`" class="bouton-secondaire w-auto">Note</Link>
                 </li>

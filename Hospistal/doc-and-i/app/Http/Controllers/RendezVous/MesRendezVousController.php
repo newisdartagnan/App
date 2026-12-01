@@ -4,9 +4,13 @@ namespace App\Http\Controllers\RendezVous;
 
 use App\Enums\StatutRendezVous;
 use App\Http\Controllers\Controller;
+use App\Models\CertificatMedical;
 use App\Models\DemandeConsultation;
+use App\Models\Ordonnance;
 use App\Models\Paiement;
 use App\Models\RendezVous;
+use App\Services\Dossier\DocumentCertificat;
+use App\Services\Dossier\ResumeService;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\RendezVous\Affichage;
 use App\Services\RendezVous\CreneauxService;
@@ -14,6 +18,7 @@ use App\Services\RendezVous\DemandeConsultationService;
 use App\Services\RendezVous\ReservationRefusee;
 use App\Services\RendezVous\ReservationService;
 use App\Services\Teleconsultation\AccesConsultation;
+use App\Services\Teleconsultation\ConfirmationAppel;
 use App\Support\Montant;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -94,7 +99,21 @@ class MesRendezVousController extends Controller
                 'reports_epuises' => $confirme && $avantDebut && $reportsEpuises,
                 'payer' => $enAttente && $rdv->expire_le > $maintenant,
                 // TLC-01 : la salle est ouverte 10 minutes avant et jusqu'à une heure après la fin.
-                'rejoindre' => $confirme && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                'rejoindre' => $confirme && ! $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                // Au téléphone : le patient attend l'appel et peut signaler l'absence du médecin.
+                'suivre_appel' => $confirme && $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+            ],
+            // Au téléphone, consultation terminée : « j'ai bien été appelé » (une fois, dans le délai).
+            'confirmationAppel' => ConfirmationAppel::pourLePatient($rdv),
+            // Le numéro sur lequel le médecin appellera (celui du compte, vérifié par SMS).
+            'telephone' => $rdv->estParTelephone() ? $request->user()->telephone : null,
+            // Après la consultation : résumé du médecin et documents émis pour CE rendez-vous.
+            'apres' => [
+                'resumes' => ResumeService::duRdv($rdv),
+                'ordonnances' => Ordonnance::where('rendez_vous_id', $rdv->id)->orderBy('signee_le')->orderBy('numero')->get()
+                    ->map(fn (Ordonnance $o) => ['id' => $o->id, 'numero' => $o->numero])->values(),
+                'certificats' => CertificatMedical::where('rendez_vous_id', $rdv->id)->orderBy('signee_le')->orderBy('numero')->get()
+                    ->map(fn (CertificatMedical $c) => ['id' => $c->id, 'numero' => $c->numero, 'type' => CertificatMedical::TYPES[$c->type], 'periode' => DocumentCertificat::periode($c)])->values(),
             ],
             // PAY-05, RG-04/05 : paiements du rendez-vous et état des remboursements.
             'paiements' => Paiement::where('rendez_vous_id', $rdv->id)

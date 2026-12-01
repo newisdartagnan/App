@@ -24,6 +24,8 @@ final class AccesConsultation
 
     public const MEDECIN = 'medecin';
 
+    public const PATIENT_AU_TELEPHONE = 'Consultation par téléphone : le médecin vous appelle sur votre numéro, vous n\'avez rien à ouvrir.';
+
     /** Rôle de $user dans CE rendez-vous, ou null : ni son patient, ni son médecin. */
     public function role(User $user, RendezVous $rdv): ?string
     {
@@ -68,6 +70,10 @@ final class AccesConsultation
     public function entrer(User $user, RendezVous $rdv): array
     {
         $role = $this->role($user, $rdv) ?? throw new AccesRefuse('Cette consultation ne vous concerne pas.');
+        // Au téléphone, seul le médecin ouvre la consultation (dossier, note, fin) ; le patient attend l'appel.
+        if ($role === self::PATIENT && $rdv->estParTelephone()) {
+            throw new AccesRefuse(self::PATIENT_AU_TELEPHONE);
+        }
 
         return DB::transaction(function () use ($rdv, $role) {
             $rdv = RendezVous::whereKey($rdv->id)->lockForUpdate()->firstOrFail();

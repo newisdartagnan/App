@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\ConnexionController;
 use App\Http\Controllers\ConsentementController;
+use App\Http\Controllers\Dossier\VerificationCertificatController;
 use App\Http\Controllers\Dossier\VerificationOrdonnanceController;
 use App\Http\Controllers\EspacePatientController;
 use App\Http\Controllers\ProfilController;
@@ -51,6 +52,9 @@ Route::middleware(['auth', 'role:patient'])->group(function () {
             // Mes ordonnances, côté patient (lot dossier et ordonnance).
             require __DIR__.'/ordonnances.php';
 
+            // Mes certificats médicaux, côté patient (lot certificats et résumé).
+            require __DIR__.'/certificats.php';
+
             // Mes examens : bons, paiement, code de retrait, résultats validés (lot laboratoire).
             require __DIR__.'/examens-patient.php';
         });
@@ -61,6 +65,10 @@ Route::middleware(['auth', 'role:patient'])->group(function () {
 // hors connexion, débit limité par adresse IP.
 Route::get('/verification-ordonnance/{code}', VerificationOrdonnanceController::class)
     ->where('code', '[A-Za-z0-9]{1,64}')->middleware('throttle:30,1,verification-ordonnance')->name('ordonnance.verification');
+
+// Vérification publique d'un certificat médical (QR code), hors connexion, débit limité.
+Route::get('/verification-certificat/{code}', VerificationCertificatController::class)
+    ->where('code', '[A-Za-z0-9]{1,64}')->middleware('throttle:30,1,verification-certificat')->name('certificat.verification');
 
 // Rappel serveur de l'agrégateur de paiement : hors connexion, signé.
 require __DIR__.'/paiement-rappel.php';

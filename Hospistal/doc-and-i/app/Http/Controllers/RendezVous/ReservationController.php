@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\RendezVous;
 
+use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use App\Http\Controllers\Controller;
 use App\Models\DemandeConsultation;
@@ -15,6 +16,7 @@ use App\Services\RendezVous\ReservationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -95,10 +97,12 @@ class ReservationController extends Controller
             'medecin_id' => ['required', 'uuid'],
             'type_consultation_id' => ['required', 'uuid'],
             'debut' => ['required', 'date'],
+            'mode' => ['nullable', Rule::enum(ModeConsultation::class)],
         ], [
             '*.required' => 'Choisissez un créneau.',
             '*.uuid' => 'Choisissez un créneau.',
             'debut.date' => 'Choisissez un créneau.',
+            'mode' => 'Choisissez : appel vidéo ou téléphone.',
         ]);
 
         $medecin = Medecin::find($donnees['medecin_id']);
@@ -108,7 +112,8 @@ class ReservationController extends Controller
             if (! $medecin || ! $type) {
                 throw new ReservationRefusee('Ce créneau n\'est plus disponible. Choisissez-en un autre.');
             }
-            $rdv = $service->reserver($demande, $medecin, $type, CarbonImmutable::parse($donnees['debut']));
+            $rdv = $service->reserver($demande, $medecin, $type, CarbonImmutable::parse($donnees['debut']),
+                ModeConsultation::tryFrom((string) ($donnees['mode'] ?? '')) ?? ModeConsultation::Video);
         } catch (ReservationRefusee $e) {
             return back()->withErrors(['creneau' => $e->getMessage()]);
         }

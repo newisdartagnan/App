@@ -9,6 +9,7 @@ use App\Models\Reversement;
 use App\Models\User;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\RendezVous\Affichage;
+use App\Services\Teleconsultation\ConfirmationAppel;
 use App\Support\Montant;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -25,6 +26,9 @@ use Illuminate\Support\Str;
  *   non annulés (ni annulés, ni expirés, ni manqués par le médecin), pas
  *   encore reversés : un encaissement d'avance attend que le rendez-vous ait
  *   eu lieu, il n'est jamais oublié ;
+ * - au téléphone, seulement si le patient a confirmé l'appel, ou n'a pas
+ *   répondu dans le délai, ou si la caisse a tranché sa contestation
+ *   (ConfirmationAppel) : un appel contesté attend la décision ;
  * - les remboursements dont l'encaissement est reversé (avant ou maintenant) :
  *   un remboursement APRÈS reversement est imputé au reversement suivant ;
  * - chaque mouvement n'entre que dans un reversement (table de liaison, base) ;
@@ -230,8 +234,8 @@ final class ReversementService
             ->where('type', 'encaissement')
             ->where('jour', '<=', $fin->toDateString())
             ->whereNotIn('id', $dejaReverses)
-            ->whereHas('paiement.rendezVous', fn ($q) => $q->where('debut', '<=', $finPeriode)
-                ->whereNotIn('statut', array_map(fn (StatutRendezVous $s) => $s->value, self::RENDEZ_VOUS_NON_HONORES)))
+            ->whereHas('paiement.rendezVous', fn ($q) => ConfirmationAppel::honorairesReversables($q->where('debut', '<=', $finPeriode)
+                ->whereNotIn('statut', array_map(fn (StatutRendezVous $s) => $s->value, self::RENDEZ_VOUS_NON_HONORES))))
             ->get();
 
         $paiementsDejaReverses = OperationCaisse::where('type', 'encaissement')->whereIn('id', $dejaReverses)->select('paiement_id');
