@@ -30,6 +30,21 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // « Ce jour-là » sous forme d'intervalle : whereDate() enrobe la
+        // colonne (date_entree::date) et empêche PostgreSQL d'utiliser son
+        // index, ce qui parcourt toute la table à chaque appel.
+        \Illuminate\Database\Query\Builder::macro('whereJour', function (string $colonne, mixed $jour) {
+            try {
+                $jour = \Illuminate\Support\Carbon::parse($jour);
+            } catch (\Throwable) {
+                // Date illisible (lien bricolé) : aucun résultat plutôt qu'une erreur.
+                return $this->whereRaw('1 = 0');
+            }
+
+            /** @var \Illuminate\Database\Query\Builder $this */
+            return $this->whereBetween($colonne, [$jour->copy()->startOfDay(), $jour->copy()->endOfDay()]);
+        });
+
         // Le journal d'activité : chaque geste clinique garde son auteur.
         // C'est lui que lit la page « Activités » d'un utilisateur.
         foreach ([

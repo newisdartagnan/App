@@ -173,8 +173,11 @@ class RapportSnisService
      */
     private function consultations(Carbon $debut, Carbon $fin, ?string $etablissementId): array
     {
+        // Colonnes utiles seulement : un mois de grand hôpital compte des
+        // milliers de passages, hydrater les fiches complètes ralentissait.
         $visites = Visit::query()
-            ->with('patient')
+            ->select('id', 'patient_id', 'type', 'date_entree', 'mode_entree')
+            ->with('patient:id,sexe,date_naissance,travailleur_secteur_formel,mutualiste,type_prise_en_charge')
             ->whereIn('type', ['consultation_externe', 'urgence'])
             ->whereBetween('date_entree', [$debut, $fin])
             ->when($etablissementId, fn ($q) => $q->where('establishment_id', $etablissementId))
@@ -275,7 +278,12 @@ class RapportSnisService
             return 'inconnu';
         }
 
-        $mois = $patient->date_naissance->diffInMonths($jour);
+        // Mois révolus, en arithmétique entière : diffInMonths() de Carbon
+        // coûte cher et le rapport l'appelle pour chacun des milliers de
+        // passages du mois.
+        $naissance = $patient->date_naissance;
+        $mois = ($jour->year - $naissance->year) * 12 + ($jour->month - $naissance->month)
+            - ($jour->day < $naissance->day ? 1 : 0);
 
         foreach (self::TRANCHES as $cle => $tranche) {
             if ($tranche['min'] === null) {
@@ -302,7 +310,8 @@ class RapportSnisService
     private function morbidite(Carbon $debut, Carbon $fin, ?string $etablissementId): array
     {
         $consultations = Consultation::query()
-            ->with('visit.patient')
+            ->select('id', 'visit_id', 'date_consultation', 'diagnostics')
+            ->with(['visit:id,patient_id', 'visit.patient:id,date_naissance'])
             ->whereBetween('date_consultation', [$debut, $fin])
             ->when($etablissementId, fn ($q) => $q->whereHas(
                 'visit', fn ($v) => $v->where('establishment_id', $etablissementId)
@@ -388,8 +397,8 @@ class RapportSnisService
             ->where('type', 'hospitalisation')
             ->when($etablissementId, fn ($q) => $q->where('establishment_id', $etablissementId));
 
-        $admissions = $base()->whereBetween('date_entree', [$debut, $fin])->get();
-        $sorties = $base()->whereBetween('date_sortie', [$debut, $fin])->get();
+        $admissions = $base()->with(['patient', 'service'])->whereBetween('date_entree', [$debut, $fin])->get();
+        $sorties = $base()->with('patient')->whereBetween('date_sortie', [$debut, $fin])->get();
 
         // Journées d'hospitalisation : chaque séjour compte les nuits qu'il a
         // passées dans le mois, y compris s'il l'enjambe.
@@ -501,7 +510,8 @@ class RapportSnisService
     private function laboratoire(Carbon $debut, Carbon $fin, ?string $etablissementId): array
     {
         $examens = ExamenLaboratoire::query()
-            ->with('resultats.typeExamen')
+            ->select('id', 'domaine', 'statut')
+            ->with(['resultats:id,examen_id,type_examen_id', 'resultats.typeExamen:id,libelle'])
             ->whereBetween('date_prescription', [$debut, $fin])
             ->when($etablissementId, fn ($q) => $q->whereHas(
                 'patient', fn ($p) => $p->where('establishment_id', $etablissementId)

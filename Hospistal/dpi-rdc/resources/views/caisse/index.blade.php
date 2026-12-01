@@ -7,6 +7,15 @@
         <div class="text-sm text-gray-500">{{ now()->format('d/m/Y') }}</div>
     </div>
 
+    <form method="GET" class="mb-4 flex flex-wrap items-center gap-2">
+        <label for="q-caisse" class="sr-only">Rechercher une facture</label>
+        <input id="q-caisse" type="search" name="q" value="{{ $q }}" placeholder="N° de facture, nom ou dossier du patient"
+               class="flex-1 min-w-[16rem] min-h-[44px] border rounded-lg px-3">
+        <button class="min-h-[44px] px-4 rounded-lg bg-blue-700 text-white font-semibold">Chercher</button>
+        @if($q !== '')<a href="{{ route('caisse.index') }}" class="min-h-[44px] inline-flex items-center px-3 text-sm text-gray-600 hover:underline">Tout afficher</a>@endif
+        <span class="text-sm text-gray-500 ml-auto">{{ $facturesEnAttente->total() }} facture(s) en attente</span>
+    </form>
+
     @if(session('success'))
     <div class="bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3 mb-4">
         {{ session('success') }}
@@ -38,7 +47,7 @@
                         <p class="text-xs text-gray-400">{{ $facture->patient->dossier_number }}</p>
                     </td>
                     <td class="px-4 py-3 text-gray-600">{{ $facture->date_facture->format('d/m/Y H:i') }}</td>
-                    <td class="px-4 py-3 text-gray-600">{{ $facture->lignes->count() }} acte(s)</td>
+                    <td class="px-4 py-3 text-gray-600">{{ $facture->lignes_count }} acte(s)</td>
                     <td class="px-4 py-3 text-right font-medium">
                         {{ number_format($facture->total_ttc, 0, ',', '.') }} CDF
                     </td>
@@ -69,5 +78,6 @@
             </tbody>
         </table>
     </div>
+    <div class="mt-4">{{ $facturesEnAttente->links() }}</div>
 </div>
 @endsection

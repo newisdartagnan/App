@@ -47,6 +47,11 @@ RUN find . -name "*.php" -type f -exec sed -i '1s/^\xEF\xBB\xBF//' {} + \
     && chmod -R 777 storage bootstrap/cache \
     && chown -R www-data:www-data /var/www
 
+# Tenue en charge : pool PHP-FPM élargi et OPcache (voir docker/php/).
+ENV PHP_FPM_MAX_CHILDREN=24
+COPY docker/php/zz-dpi-pool.conf /usr/local/etc/php-fpm.d/zz-dpi-pool.conf
+COPY docker/php/dpi-performance.ini /usr/local/etc/php/conf.d/zz-dpi-performance.ini
+
 COPY docker-entrypoint.sh /usr/local/bin/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 

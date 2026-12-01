@@ -47,14 +47,23 @@ class ParcoursTemporelService
      *
      * @return Collection<int, array<string, mixed>>
      */
+    /**
+     * Tout ce que la chronologie d'un séjour lit. À charger d'un coup
+     * (with) quand on reconstitue des centaines de séjours : sinon chaque
+     * séjour relance ses propres requêtes.
+     */
+    public const RELATIONS = [
+        'user', 'triagePar', 'medecinConsultant', 'patient',
+        'consultations.user', 'consultations.prescriptions.prescripteur',
+        'consultations.prescriptions.lignes.dispensations.pharmacien',
+        'factures.paiements.caissier',
+        'examensLaboratoire.prescripteur', 'examensLaboratoire.laborantin',
+        'actesCliniques.operateur',
+    ];
+
     public function jalons(Visit $visit): Collection
     {
-        $visit->loadMissing([
-            'user', 'triagePar', 'medecinConsultant', 'patient',
-            'factures.paiements.caissier',
-            'examensLaboratoire.prescripteur', 'examensLaboratoire.laborantin',
-            'actesCliniques.operateur',
-        ]);
+        $visit->loadMissing(self::RELATIONS);
 
         $jalons = collect();
 
@@ -324,7 +333,7 @@ class ParcoursTemporelService
             )
             ->where('date_entree', '>=', $depuis->copy()->subDays(30))
             ->where('date_entree', '<=', $jusqua)
-            ->with(['patient'])
+            ->with(self::RELATIONS)
             ->orderByDesc('date_entree')
             ->limit(300)
             ->get();
@@ -333,6 +342,13 @@ class ParcoursTemporelService
     /** @return Collection<int, Prescription> */
     private function prescriptions(Visit $visit): Collection
     {
+        // Déjà chargées (statistiques sur des milliers de séjours) : on ne
+        // relance pas une requête par visite.
+        if ($visit->relationLoaded('consultations')
+            && $visit->consultations->every(fn ($c) => $c->relationLoaded('prescriptions'))) {
+            return $visit->consultations->flatMap->prescriptions->values();
+        }
+
         return Prescription::with('prescripteur')
             ->whereIn('consultation_id', $visit->consultations->pluck('id'))
             ->get();
@@ -341,11 +357,19 @@ class ParcoursTemporelService
     /** @return Collection<int, Dispensation> */
     private function dispensations(Visit $visit): Collection
     {
-        $prescriptions = $this->prescriptions($visit)->pluck('id');
+        $prescriptions = $this->prescriptions($visit);
 
         if ($prescriptions->isEmpty()) {
             return collect();
         }
+
+        // Déjà chargées avec le séjour : pas de requête par visite.
+        if ($prescriptions->every(fn ($p) => $p->relationLoaded('lignes')
+            && $p->lignes->every(fn ($l) => $l->relationLoaded('dispensations')))) {
+            return $prescriptions->flatMap->lignes->flatMap->dispensations->values();
+        }
+
+        $prescriptions = $prescriptions->pluck('id');
 
         return Dispensation::with('pharmacien')
             ->whereHas('lignePrescription', fn ($q) => $q->whereIn('prescription_id', $prescriptions))
