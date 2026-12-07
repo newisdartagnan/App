@@ -280,6 +280,67 @@ le client fixe un tarif propre).
   patient (validé par un second agent). Décision et motif sont tracés.
   Le patient est prévenu de la décision par SMS ; le médecin voit l'état de
   la confirmation dans son agenda (« Consultations terminées »).
+- **Patient injoignable, constaté par le médecin** : le patient est prévenu
+  par SMS et la même question lui est posée (« Le médecin a noté que vous
+  n'avez pas répondu à son appel. Est-ce exact ? ») ; les honoraires
+  attendent sa réponse ou les 72 heures, comme pour un appel.
+
+## Visite à domicile
+
+Troisième mode, après la vidéo et le téléphone : **le médecin vient chez le
+patient**. Rien n'est ouvert au départ : l'administrateur décide où et avec
+quels médecins.
+
+Mise en place, dans l'espace administrateur :
+
+- **« Visites à domicile »** : les 24 communes de Kinshasa, toutes fermées et
+  sans frais au départ. Pour chacune : frais de déplacement (0 = offert),
+  devise (USD ou CDF), ouverture. Une commune ne s'ouvre qu'avec des frais
+  fixés. Chaque changement est noté au journal et vaut pour les réservations
+  suivantes : une visite déjà réservée garde ses frais.
+- **Fiche du médecin** : case « Fait des visites à domicile », décochée par
+  défaut. La décocher n'annule pas les visites déjà réservées (elles ne
+  peuvent plus être déplacées, seulement annulées).
+
+Réservation :
+
+- Le choix « À domicile » n'apparaît que si un médecin de la spécialité se
+  déplace et qu'au moins une commune est ouverte dans la devise du tarif.
+- Le patient choisit sa commune, donne son adresse et, s'il veut, un repère.
+  Il paie d'avance la consultation et les frais de sa commune ensemble ; la
+  facture détaille la part du déplacement.
+- **Temps de trajet** : le médecin garde 30 minutes libres avant et après
+  chaque visite (`DOMICILE_TRAJET_MINUTES`). Les heures proposées en tiennent
+  compte, au report aussi.
+- L'adresse et le repère sont chiffrés en base. Ils ne sont montrés qu'au
+  patient et au médecin de ce rendez-vous une fois confirmé (agenda,
+  consultation), jamais dans un SMS ni dans la liste « Mes rendez-vous ». Le
+  rappel SMS dit seulement « le médecin viendra chez vous ».
+
+Le jour de la visite :
+
+- Le médecin ouvre la visite depuis son agenda : adresse, numéro du patient
+  (s'il ne trouve pas la maison), dossier, note, ordonnance, certificats. Pas
+  de vidéo ni de messagerie. Arrivé, il touche **« Je suis chez le patient »** :
+  la consultation commence ; il la termine après 2 minutes au moins.
+- **Patient absent** : 30 minutes après l'heure (`DOMICILE_RETARD_ABSENCE_MINUTES`,
+  jamais moins que les 10 minutes de la vidéo), le médecin constate l'absence
+  (pas de remboursement). Le patient est prévenu par SMS et peut répondre
+  « Non, j'étais là ».
+- **Médecin qui ne vient pas** : 30 minutes après l'heure, le patient le
+  signale depuis la page de son rendez-vous (remboursement intégral,
+  déplacement compris). Une arrivée jamais notée vaut absence du médecin à la
+  fermeture de la salle.
+- **Visite interrompue** : remboursement intégral, déplacement compris.
+- **« Le médecin est-il bien venu chez vous ? »** : comme au téléphone, le
+  patient confirme ou conteste dans les 72 heures ; une contestation bloque
+  les honoraires jusqu'à la décision de la caisse (« Appels contestés »).
+
+À confirmer par le client (réglages de démonstration) : les 30 minutes de
+trajet et de retard toléré ; des frais par commune, les mêmes pour tous les
+médecins ; la commission de la plateforme prise aussi sur les frais de
+déplacement ; le remboursement intégral, déplacement compris, d'une visite
+interrompue ; l'autorisation des médecins par l'administrateur seul.
 
 ## Mise en production
 

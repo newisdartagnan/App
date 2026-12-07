@@ -12,7 +12,9 @@ use App\Services\Teleconsultation\ConfirmationAppel;
 
 /**
  * Agenda du médecin (lecture seule pour ce lot) : ses rendez-vous à venir,
- * avec le strict nécessaire du patient (prénom, nom) et le motif.
+ * avec le strict nécessaire du patient (prénom, nom) et le motif ; pour une
+ * visite à domicile confirmée, l'adresse et le numéro du patient (préparer
+ * le trajet, l'appeler s'il ne trouve pas).
  */
 final class AgendaMedecinService
 {
@@ -24,7 +26,7 @@ final class AgendaMedecinService
     public function aVenir(Medecin $medecin): array
     {
         $rendezVous = $medecin->rendezVous()
-            ->with(['patient:id,nom,prenom', 'demande:id,motif'])
+            ->with(['patient:id,nom,prenom,telephone', 'demande:id,motif'])
             ->where('fin', '>', now())
             // Un créneau expiré faute de paiement n'a jamais été un rendez-vous.
             ->where('statut', '!=', StatutRendezVous::Expire->value)
@@ -53,6 +55,12 @@ final class AgendaMedecinService
                     'mode' => $rdv->mode?->libelle(),
                     'patient' => $relationDeSoin ? trim($rdv->patient->prenom.' '.mb_strtoupper((string) $rdv->patient->nom)) : null,
                     'motif' => $relationDeSoin ? $rdv->demande?->motif : null,
+                    'domicile' => $relationDeSoin && $rdv->estADomicile() ? [
+                        'commune' => $rdv->domicile_commune,
+                        'adresse' => $rdv->domicile_adresse,
+                        'repere' => $rdv->domicile_repere,
+                        'telephone' => $rdv->patient->telephone,
+                    ] : null,
                     'statut' => self::libelle($rdv->statut),
                     'statutCode' => $rdv->statut->value,
                     // RG-05 : seul un rendez-vous confirmé, pas encore commencé, s'annule.
@@ -82,7 +90,7 @@ final class AgendaMedecinService
             ->limit(self::LIMITE)
             ->get();
         $notes = NoteConsultation::whereIn('rendez_vous_id', $rendezVous->pluck('id'))->get(['rendez_vous_id', 'signee_le'])->keyBy('rendez_vous_id');
-        // Au téléphone : où en est la confirmation de l'appel par le patient (honoraires).
+        // Au téléphone et à domicile : où en est la confirmation par le patient (honoraires).
         $salles = Consultation::whereIn('rendez_vous_id', $rendezVous->pluck('id'))->get()->keyBy('rendez_vous_id');
 
         return $rendezVous->map(function (RendezVous $rdv) use ($notes, $salles) {

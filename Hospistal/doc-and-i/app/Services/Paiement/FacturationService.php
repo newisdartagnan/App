@@ -37,6 +37,9 @@ final class FacturationService
             $libelle = match (true) {
                 // Examens : le numéro du bon, jamais la liste des examens (donnée de santé).
                 $bon !== null => 'Examens de laboratoire — bon '.$bon,
+                // Visite à domicile : la part du déplacement et la commune, jamais l'adresse.
+                $rdv?->estADomicile() => 'Consultation à domicile du '.Affichage::dateHeure($rdv->debut).' — '.$rdv->typeConsultation->nom
+                    .', dont déplacement ('.$rdv->domicile_commune.') : '.Affichage::montant((string) $rdv->frais_deplacement, $rdv->devise),
                 $rdv !== null => 'Téléconsultation du '.Affichage::dateHeure($rdv->debut).' — '.$rdv->typeConsultation->nom,
                 default => 'Téléconsultation',
             };

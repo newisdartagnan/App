@@ -28,6 +28,21 @@ class RendezVous extends Model
         return $this->mode === ModeConsultation::Telephone;
     }
 
+    /** Visite à domicile : le médecin se déplace chez le patient, pas d'appel vidéo. */
+    public function estADomicile(): bool
+    {
+        return $this->mode === ModeConsultation::Domicile;
+    }
+
+    /**
+     * Téléphone ou domicile : aucune présence mesurée, le médecin déclare le
+     * début (appel répondu, arrivée) et le patient peut le contester.
+     */
+    public function sansAppelVideo(): bool
+    {
+        return $this->mode !== null && $this->mode !== ModeConsultation::Video;
+    }
+
     protected function casts(): array
     {
         return [
@@ -40,6 +55,10 @@ class RendezVous extends Model
             'rappel_24h_envoye_le' => 'immutable_datetime',
             'rappel_1h_envoye_le' => 'immutable_datetime',
             'prix' => 'decimal:2',
+            // Visite à domicile : adresse et repère chiffrés en base (une copie de la base ne les livre pas).
+            'domicile_adresse' => 'encrypted',
+            'domicile_repere' => 'encrypted',
+            'frais_deplacement' => 'decimal:2',
             'reports' => 'integer',
             'taux_remboursement' => 'integer',
         ];

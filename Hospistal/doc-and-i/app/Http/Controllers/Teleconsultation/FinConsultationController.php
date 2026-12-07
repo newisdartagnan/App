@@ -27,6 +27,17 @@ class FinConsultationController extends ConsultationJsonController
         });
     }
 
+    /** À domicile : le médecin est arrivé chez le patient. */
+    public function arrivee(Request $request, string $rendezVous): Response
+    {
+        return $this->repondre(function () use ($request, $rendezVous) {
+            $rdv = $this->rendezVous($rendezVous);
+            $this->fin->arrivee($request->user(), $rdv);
+
+            return $this->fin->etat($request->user(), $rdv->fresh()) + ['message' => 'Arrivée notée : la consultation a commencé.'];
+        });
+    }
+
     public function terminer(Request $request, string $rendezVous): Response
     {
         return $this->repondre(function () use ($request, $rendezVous) {

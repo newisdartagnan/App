@@ -157,6 +157,29 @@ Caisse : « Journal » → totaux du jour **par devise** (USD et CDF jamais
 additionnés), par moyen de paiement et par médecin. « Factures » : recherche
 par numéro, PDF.
 
+## 10. Visite à domicile
+
+Préparé par `demo:preparer` : la généraliste (Dr MUKENDI) se déplace, et trois
+communes sont ouvertes à 5,00 USD de déplacement (frais fictifs) : Gombe,
+Lemba, Limete.
+
+1. Patient : demander une consultation de médecine générale, puis, sur la
+   page des créneaux, choisir **« À domicile »**, la commune, l'adresse et un
+   repère. Moins d'heures sont proposées : le médecin garde 30 minutes de
+   trajet avant et après chaque visite.
+2. Payer : le prix comprend le déplacement (10,00 + 5,00 USD) ; le reçu
+   détaille la part du déplacement.
+3. Médecin : l'agenda montre l'adresse, le repère et le numéro du patient.
+   « Ouvrir la visite », puis **« Je suis chez le patient »** : la
+   consultation commence (pas de vidéo).
+4. Après la fin, le patient répond sur la page du rendez-vous : « Le médecin
+   est-il bien venu chez vous ? ».
+
+**À montrer** : l'adresse n'est dans aucun SMS ; l'administrateur ouvre ou
+ferme une commune et fixe ses frais (« Visites à domicile »), et coche, sur la
+fiche d'un médecin, « Fait des visites à domicile ». Chaque changement est au
+journal.
+
 ## Ce qui ne se montre pas encore
 
 - **Reversement des honoraires** : il porte sur des jours clos (au plus tard
