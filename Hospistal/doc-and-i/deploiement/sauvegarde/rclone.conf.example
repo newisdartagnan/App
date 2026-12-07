@@ -1,0 +1,17 @@
+# MediHome — stockage hors site des sauvegardes (copier en rclone.conf, jamais
+# dans Git). Les fichiers sont déjà chiffrés par age avant l'envoi.
+# Exemple : stockage objet compatible S3 dans un second datacenter.
+[distant]
+type = s3
+provider = Other
+endpoint = https://stockage.example.cd
+access_key_id =
+secret_access_key =
+# Puis, dans .env.base : SAUVEGARDE_DISTANT=distant:medihome-sauvegardes
+
+# Autre exemple : serveur SFTP d'un second site.
+# [distant]
+# type = sftp
+# host = sauvegarde.example.cd
+# user = medihome
+# key_file = /config/cle-sftp

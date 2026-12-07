@@ -21,3 +21,8 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Production : secrets de la base (jamais dans Git) et sauvegardes locales.
+.env.base
+/sauvegardes
+/deploiement/sauvegarde/rclone.conf

@@ -57,3 +57,10 @@ Textes destinés au patient : phrases courtes, sans jargon.
 
 Branche de travail, demande de fusion, suite de tests verte et revue avant
 fusion dans `main`.
+
+Production : `docker-compose.production.yml`, `Dockerfile.production` et
+`deploiement/` (guide : `deploiement/README.md`). Tout changement de cette
+pile passe `deploiement/essai-production.sh` (lancé par l'intégration
+continue). Jamais de secret ni de réglage de démonstration dans ces fichiers ;
+un nouveau réglage dangereux en production a son point dans
+`App\Services\Exploitation\ControleProduction`.

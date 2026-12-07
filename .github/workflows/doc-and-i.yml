@@ -52,3 +52,13 @@ jobs:
           npm ci
           npm run build
           git diff --exit-code -- public/build || (echo "public/build n'est pas à jour : lancer npm run build et committer." && exit 1)
+
+  # Pile de production (Dockerfile.production, docker-compose.production.yml) :
+  # images construites et éprouvées avec des secrets jetables (HTTPS, rôles
+  # PostgreSQL, refus d'une configuration dangereuse, sauvegarde et restauration).
+  production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Essai de la pile de production
+        run: bash deploiement/essai-production.sh

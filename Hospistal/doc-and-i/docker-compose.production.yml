@@ -1,0 +1,259 @@
+# MediHome — PRODUCTION, sur un serveur (machine virtuelle) d'un datacenter.
+# Toujours par le script, qui lit les deux fichiers de secrets :
+#
+#   deploiement/medihome.sh build
+#   deploiement/medihome.sh up -d
+#
+# Guide complet : deploiement/README.md. Le docker-compose.yml voisin sert au
+# développement seulement.
+#
+# Secrets, jamais dans Git :
+#   .env.production  réglages de l'application (APP_KEY, sceau, TURN, Redis,
+#                    rôle restreint medihome_application...) ;
+#   .env.base        mots de passe de l'administrateur PostgreSQL, du rôle
+#                    propriétaire (migrations) et du rôle de sauvegarde, clé
+#                    publique des sauvegardes. Lu par Compose seulement : chaque
+#                    service reçoit la seule variable dont il a besoin, jamais
+#                    les conteneurs de l'application.
+name: medihome
+
+x-journaux: &journaux
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-application: &application
+  image: medihome-app:${MEDIHOME_VERSION:-courante}
+  build:
+    context: .
+    dockerfile: Dockerfile.production
+    target: app
+  env_file: ${MEDIHOME_ENV_PRODUCTION:-.env.production}
+  restart: unless-stopped
+  volumes:
+    - stockage:/var/www/storage/app
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging: *journaux
+
+services:
+  # PHP-FPM : contrôle de mise en production au démarrage (entrypoint).
+  app:
+    <<: *application
+    environment:
+      MEDIHOME_CONTROLE_PRODUCTION: "1"
+
+  worker:
+    <<: *application
+    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=10", "--max-time=3600"]
+    environment:
+      MEDIHOME_CONTROLE_PRODUCTION: "1"
+
+  # Tâches planifiées (routes/console.php) : expirations, rappels, remboursements,
+  # rapprochement, fermeture des salles, escalades du laboratoire.
+  scheduler:
+    <<: *application
+    command: ["php", "artisan", "schedule:work"]
+    environment:
+      MEDIHOME_CONTROLE_PRODUCTION: "1"
+
+  # Seul service exposé sur le web : HTTPS automatique (Let's Encrypt).
+  web:
+    image: medihome-web:${MEDIHOME_VERSION:-courante}
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: web
+    restart: unless-stopped
+    environment:
+      MEDIHOME_DOMAINE: ${MEDIHOME_DOMAINE:?MEDIHOME_DOMAINE absent de .env.production}
+      MEDIHOME_EMAIL_TLS: ${MEDIHOME_EMAIL_TLS:?MEDIHOME_EMAIL_TLS absent de .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    logging: *journaux
+
+  # PostgreSQL : aucun port publié, joignable seulement par les conteneurs.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:?DB_DATABASE absent de .env.production}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD absent de .env.base}
+      # Rôles créés au premier démarrage (deploiement/postgres/roles.sql).
+      MDP_PROPRIETAIRE: ${DB_PROPRIETAIRE_PASSWORD:?DB_PROPRIETAIRE_PASSWORD absent de .env.base}
+      MDP_APPLICATION: ${DB_PASSWORD:?DB_PASSWORD absent de .env.production}
+      MDP_SAUVEGARDE: ${DB_SAUVEGARDE_PASSWORD:?DB_SAUVEGARDE_PASSWORD absent de .env.base}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploiement/postgres/roles.sql:/medihome/roles.sql:ro
+      - ./deploiement/postgres/initialiser-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *journaux
+
+  # Redis : sessions (chiffrées), cache, files ; mot de passe obligatoire.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD absent de .env.production}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *journaux
+
+  # TURN (appels vidéo depuis les réseaux mobiles) : réseau de l'hôte, pour
+  # les ports de relais UDP 49160-49200.
+  turn:
+    image: coturn/coturn:4.6
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      TLC_TURN_SECRET: ${TLC_TURN_SECRET:?TLC_TURN_SECRET absent de .env.production}
+      MEDIHOME_DOMAINE: ${MEDIHOME_DOMAINE}
+      MEDIHOME_IP_PUBLIQUE: ${MEDIHOME_IP_PUBLIQUE:-}
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        cp /etc/coturn/medihome.conf /tmp/turnserver.conf
+        && printf 'static-auth-secret=%s\nrealm=%s\n' "$$TLC_TURN_SECRET" "$$MEDIHOME_DOMAINE" >> /tmp/turnserver.conf
+        && if [ -n "$$MEDIHOME_IP_PUBLIQUE" ]; then printf 'external-ip=%s\n' "$$MEDIHOME_IP_PUBLIQUE" >> /tmp/turnserver.conf; fi
+        && exec turnserver -c /tmp/turnserver.conf
+    volumes:
+      - ./docker/production/turnserver.conf:/etc/coturn/medihome.conf:ro
+    logging: *journaux
+
+  # --- À la demande (profil « outils ») -----------------------------------------
+
+  # Migrations et données de référence, avec le rôle PROPRIÉTAIRE des tables :
+  #   deploiement/medihome.sh run --rm migration
+  migration:
+    <<: *application
+    profiles: ["outils"]
+    restart: "no"
+    environment:
+      DB_PROPRIETAIRE_USERNAME: medihome_proprietaire
+      DB_PROPRIETAIRE_PASSWORD: ${DB_PROPRIETAIRE_PASSWORD:?DB_PROPRIETAIRE_PASSWORD absent de .env.base}
+    command: ["sh", "-c", "php artisan migrate --force --database=pgsql_proprietaire && php artisan db:seed --force --database=pgsql_proprietaire"]
+
+  # Commandes d'administration (création des comptes, liens d'activation...) :
+  #   deploiement/medihome.sh run --rm outils php artisan personnel:creer-compte ...
+  outils:
+    <<: *application
+    profiles: ["outils"]
+    restart: "no"
+    command: ["php", "artisan", "list"]
+
+  # Sauvegarde chiffrée (base + fichiers), lancée chaque nuit par le cron de l'hôte :
+  #   deploiement/medihome.sh run --rm sauvegarde
+  sauvegarde:
+    image: medihome-sauvegarde:${MEDIHOME_VERSION:-courante}
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+      target: sauvegarde
+    profiles: ["outils"]
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGDATABASE: ${DB_DATABASE}
+      PGUSER: medihome_sauvegarde
+      PGPASSWORD: ${DB_SAUVEGARDE_PASSWORD:?DB_SAUVEGARDE_PASSWORD absent de .env.base}
+      SAUVEGARDE_CLE_PUBLIQUE: ${SAUVEGARDE_CLE_PUBLIQUE:?SAUVEGARDE_CLE_PUBLIQUE absente de .env.base}
+      SAUVEGARDE_DISTANT: ${SAUVEGARDE_DISTANT:-}
+      SAUVEGARDE_JOURS_LOCAL: ${SAUVEGARDE_JOURS_LOCAL:-7}
+      SAUVEGARDE_JOURS_DISTANT: ${SAUVEGARDE_JOURS_DISTANT:-35}
+      RCLONE_CONFIG: /config/rclone.conf
+    volumes:
+      - stockage:/stockage:ro
+      - ${MEDIHOME_SAUVEGARDES:-./sauvegardes}:/sauvegardes
+      # Accès au stockage hors site (second datacenter), jamais dans Git.
+      - ${MEDIHOME_RCLONE_CONF:-./deploiement/sauvegarde/rclone.conf}:/config/rclone.conf:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *journaux
+
+  # Exercice mensuel : restaure la dernière sauvegarde dans une base TEMPORAIRE
+  # et compare les tables (administrateur PostgreSQL ; la clé privée est
+  # apportée le temps de l'exercice) :
+  #   deploiement/medihome.sh run --rm -v /chemin/medihome-sauvegarde.key:/cle/medihome.key:ro exercice-restauration
+  exercice-restauration:
+    image: medihome-sauvegarde:${MEDIHOME_VERSION:-courante}
+    profiles: ["outils"]
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGDATABASE: ${DB_DATABASE}
+      PGUSER: ${POSTGRES_ADMIN_USER:-postgres}
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      SAUVEGARDE_CLE_PRIVEE: /cle/medihome.key
+    volumes:
+      - ${MEDIHOME_SAUVEGARDES:-./sauvegardes}:/sauvegardes:ro
+    command: ["verifier-restauration.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *journaux
+
+  # Restauration réelle après un incident (DESTRUCTIF, rôle propriétaire),
+  # application arrêtée :
+  #   deploiement/medihome.sh run --rm -e RESTAURATION_CONFIRMEE=oui \
+  #     -v /chemin/medihome-sauvegarde.key:/cle/medihome.key:ro restauration restaurer.sh /sauvegardes/<horodatage>
+  restauration:
+    image: medihome-sauvegarde:${MEDIHOME_VERSION:-courante}
+    profiles: ["outils"]
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGDATABASE: ${DB_DATABASE}
+      PGUSER: medihome_proprietaire
+      PGPASSWORD: ${DB_PROPRIETAIRE_PASSWORD}
+      SAUVEGARDE_CLE_PRIVEE: /cle/medihome.key
+    volumes:
+      - stockage:/stockage
+      - ${MEDIHOME_SAUVEGARDES:-./sauvegardes}:/sauvegardes:ro
+    command: ["restaurer.sh"]
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *journaux
+
+volumes:
+  pgdata:
+  redisdata:
+  stockage:
+  caddy_data:
+  caddy_config:
