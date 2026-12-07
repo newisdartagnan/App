@@ -23,7 +23,10 @@ dc() {
 }
 nettoyer() {
     dc down -v --remove-orphans >/dev/null 2>&1 || true
-    rm -rf "$tmp"
+    # Les sauvegardes sont écrites par le conteneur (root) : un conteneur les efface.
+    docker run --rm -v "$tmp:/nettoyage" --entrypoint sh "medihome-sauvegarde:courante" \
+        -c 'rm -rf /nettoyage/sauvegardes' >/dev/null 2>&1 || true
+    rm -rf "$tmp" || true
 }
 trap nettoyer EXIT
 echec() { echo "ÉCHEC : $*" >&2; exit 1; }
