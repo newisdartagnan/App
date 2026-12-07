@@ -1,0 +1,74 @@
+# syntax=docker/dockerfile:1
+#
+# MediHome — images de PRODUCTION (le Dockerfile voisin sert au développement).
+# Une construction, trois cibles, toutes tirées du même commit :
+#
+#   app         PHP-FPM : le code et les dépendances sans outils de développement,
+#               code en lecture seule pour PHP, caches construits au démarrage.
+#   web         Caddy : HTTPS automatique (Let's Encrypt), fichiers statiques,
+#               requêtes PHP transmises à « app ».
+#   sauvegarde  pg_dump, chiffrement age (clé publique), copie hors site rclone.
+#
+# Construire et lancer : deploiement/medihome.sh build && deploiement/medihome.sh up -d
+# (voir deploiement/README.md). Aucun secret n'entre dans les images : tout
+# vient des variables d'environnement au démarrage.
+
+ARG PHP_IMAGE=php:8.3-fpm-alpine
+ARG CADDY_IMAGE=caddy:2-alpine
+ARG POSTGRES_IMAGE=postgres:16-alpine
+
+# --- Base PHP : extensions nécessaires, rien d'autre --------------------------
+FROM ${PHP_IMAGE} AS base
+RUN apk add --no-cache libpq libzip icu-libs oniguruma \
+    && apk add --no-cache --virtual .construction \
+        postgresql-dev libzip-dev icu-dev oniguruma-dev linux-headers autoconf g++ make \
+    && docker-php-ext-install -j"$(nproc)" pdo_pgsql pgsql zip intl mbstring bcmath opcache pcntl \
+    && pecl install redis \
+    && docker-php-ext-enable redis \
+    && apk del .construction \
+    && rm -rf /tmp/pear /usr/src/php*
+
+# --- Dépendances Composer (sans les paquets de développement) -----------------
+FROM base AS dependances
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+WORKDIR /var/www
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --no-scripts --no-autoloader
+COPY . .
+RUN mkdir -p storage/logs storage/framework/cache/data storage/framework/sessions storage/framework/views bootstrap/cache \
+    && composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts \
+    && php artisan package:discover --ansi \
+    && rm -rf storage/logs/* /root/.composer
+
+# --- Application (PHP-FPM) ------------------------------------------------------
+FROM base AS app
+COPY docker/production/php.ini "$PHP_INI_DIR/conf.d/zz-medihome.ini"
+COPY docker/production/php-fpm.conf /usr/local/etc/php-fpm.d/zz-medihome.conf
+WORKDIR /var/www
+# Code à root, en lecture seule pour PHP : une faille ne peut pas le réécrire.
+# Seuls storage (fichiers, caches) et bootstrap/cache sont modifiables.
+COPY --from=dependances /var/www /var/www
+RUN mkdir -p storage/app/private storage/app/public storage/framework/cache/data \
+        storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache
+COPY docker/production/entrypoint.sh /usr/local/bin/medihome-entrypoint
+RUN chmod 0755 /usr/local/bin/medihome-entrypoint
+USER www-data
+ENTRYPOINT ["medihome-entrypoint"]
+EXPOSE 9000
+CMD ["php-fpm"]
+
+# --- Serveur web (Caddy) ----------------------------------------------------------
+FROM ${CADDY_IMAGE} AS web
+COPY docker/production/Caddyfile /etc/caddy/Caddyfile
+# Fichiers publics (assets compilés versionnés dans public/build) ; le PHP
+# s'exécute dans « app », au même chemin /var/www/public.
+COPY --from=dependances /var/www/public /var/www/public
+
+# --- Sauvegardes ------------------------------------------------------------------
+FROM ${POSTGRES_IMAGE} AS sauvegarde
+RUN apk add --no-cache age rclone tar
+COPY deploiement/sauvegarde/*.sh /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/sauvegarder.sh /usr/local/bin/restaurer.sh /usr/local/bin/verifier-restauration.sh
+ENTRYPOINT []
+CMD ["sauvegarder.sh"]

@@ -281,6 +281,29 @@ le client fixe un tarif propre).
   Le patient est prévenu de la décision par SMS ; le médecin voit l'état de
   la confirmation dans son agenda (« Consultations terminées »).
 
+## Mise en production
+
+L'application s'héberge dans un datacenter professionnel en RDC, jamais sur un
+serveur de bureau : la décision et ses raisons (cadre légal, sécurité) sont
+dans [`docs/hebergement-et-securite.md`](docs/hebergement-et-securite.md), le
+guide pas à pas dans [`deploiement/README.md`](deploiement/README.md).
+
+- Pile de production : `docker-compose.production.yml` et
+  `Dockerfile.production` (Caddy en HTTPS automatique, PHP-FPM, PostgreSQL,
+  Redis avec mot de passe, coturn), toujours via `deploiement/medihome.sh`.
+- Trois rôles PostgreSQL (`deploiement/postgres/roles.sql`) : l'application ne
+  peut ni modifier la structure, ni désactiver les déclencheurs
+  d'immuabilité ; les migrations passent par le rôle propriétaire
+  (`php artisan migrate --database=pgsql_proprietaire`).
+- `php artisan production:verifier` : contrôle de mise en production, lancé
+  par les conteneurs avant de servir. Il refuse le debug, le HTTP, les
+  secrets courts, le SMS « log », le paiement simulé, un rôle de base trop
+  puissant, les comptes de démonstration et les migrations en attente.
+- Sauvegardes chiffrées par clé publique (`age`), copie hors site (`rclone`),
+  exercice de restauration mensuel.
+- `deploiement/essai-production.sh` éprouve toute la pile avec des secrets
+  jetables ; l'intégration continue le lance à chaque modification.
+
 ## Lancer les tests
 
 ```bash
