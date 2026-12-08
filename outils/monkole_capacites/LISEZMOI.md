@@ -1,11 +1,12 @@
-# Monkole — Activités et capacités, et Diagnostics (programmes hors connexion)
+# Monkole — Activités et capacités, Diagnostics, Hospitalisés Evolucare (programmes hors connexion)
 
-Deux programmes dans le même dossier, qui partagent `entrees` et `sorties` :
+Trois programmes dans le même dossier, qui partagent `entrees` et `sorties` :
 
 | À lancer | Exports à déposer dans `entrees` | Classeur produit dans `sorties` |
 |---|---|---|
 | `LANCER_MONKOLE.bat` | les six exports Visites / Actes / Hospi (GPS et Evolucare) | Activités et capacités |
 | `LANCER_DIAGNOSTICS.bat` | `Diagnostic_GPS_…` et `Diagnostic_Evolucare_…` | Diagnostics et composition des familles |
+| `LANCER_HOSPI_DIAG.bat` | `Visite_Evolucare_…` et `Hospi_Evolucare_…` (déjà parmi les six) | Hospitalisés Evolucare : un séjour par ligne, diagnostic à remplir |
 
 Les huit exports peuvent rester ensemble dans `entrees` : chaque programme ne lit que les siens.
 
@@ -282,6 +283,35 @@ présentation a été resserrée sur un écran à la demande du directeur des op
 d'Astra (comparaison avec l'export 01-14) sont remplacés par les indicateurs de la période (formulations nouvelles, à classer…).
 Le disque n'a plus de légende : les couleurs des familles figurent dans le tableau placé à côté.
 
+## Partie 3 — Hospitalisés Evolucare : diagnostics à remplir
+
+Les exports Evolucare ne contiennent pas le diagnostic d'hospitalisation. `LANCER_HOSPI_DIAG.bat` prépare, à partir de
+`Visite_Evolucare_…` et `Hospi_Evolucare_…`, le fichier `sorties/Hospitalises_Evolucare_Diag_AAAAMMJJ-AAAAMMJJ.xlsx` :
+une ligne par séjour, à compléter dans la colonne **Diag** (fond jaune) en regardant l'application de l'hôpital.
+
+| Colonne | D'où vient la valeur |
+|---|---|
+| Date Entrée | `Date_Entree` du fichier Hospi_Evolucare |
+| Date Sortie | sortie réelle : dernier jour où le patient figure dans l'extraction de 8 h ; vide = encore hospitalisé à la dernière extraction. La `Date_Sortie` d'Evolucare n'est reprise que si le fichier n'a pas les colonnes d'extraction |
+| Patient | `Nom_patient` (Hospi, sinon visites) |
+| Date de Naissance | `DOB` des visites Evolucare du même `Num_Dossier` |
+| Sexe | `Sexe` des visites Evolucare du même `Num_Dossier` |
+| Société | `PEC` (Hospi, sinon visites) |
+| Diag | à remplir à la main |
+| Site | `Etablissement` des visites du même `Num_Dossier`, s'il est unique (CSMKL2 ou CHME) |
+| Num_Dossier | ajouté en dernière colonne, pour retrouver le patient dans l'application et reprendre la saisie |
+
+Les cases à fond orange sont absentes des exports (patient sans visite Evolucare dans le fichier des visites, ou vu sur
+les deux sites) : les compléter si besoin. La feuille « Notez bien » donne les règles et les chiffres de la période.
+
+**La saisie n'est pas perdue en relançant** : les cases Diag, Site, Date de Naissance et Sexe déjà remplies dans les
+fichiers `Hospitalises_Evolucare_Diag_…` du dossier `sorties` sont reprises pour le même séjour (même `Num_Dossier`,
+même date d'entrée), y compris d'une période à l'autre ; si deux fichiers diffèrent, celui enregistré le plus récemment
+l'emporte. Continuer la saisie dans le fichier le plus récent, garder les anciens fichiers dans `sorties`, fermer le
+fichier dans Excel avant de relancer et ne pas modifier les colonnes `Num_Dossier` et Date Entrée. Si un séjour déjà
+diagnostiqué n'est plus dans les exports (date d'entrée corrigée dans Evolucare, par exemple), l'ancien fichier est
+d'abord conservé sous le nom `…_sauvegarde_<date>.xlsx`.
+
 ## Avec Claude gratuit (facultatif)
 
 Les exports n'ont pas besoin d'être envoyés à Claude. Pour faire rédiger un commentaire pour le directeur,
@@ -290,6 +320,6 @@ dans une conversation Claude.
 
 ## Confidentialité
 
-Les exports et les classeurs produits contiennent des numéros de dossiers : ils restent dans `entrees` et
-`sorties`, qui ne sont pas versionnés (`.gitignore`). Seuls le programme, le référentiel et le dictionnaire des
+Les exports et les classeurs produits contiennent des numéros de dossiers (et, pour `Hospitalises_Evolucare_Diag_…`,
+les noms des patients) : ils restent dans `entrees` et `sorties`, qui ne sont pas versionnés (`.gitignore`). Seuls le programme, le référentiel et le dictionnaire des
 formulations (textes de diagnostics sans numéro de dossier ni identité) sont conservés dans le dépôt.

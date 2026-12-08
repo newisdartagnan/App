@@ -30,22 +30,23 @@ class ErreurExport(Exception):
     pass
 
 
-def trouver_exports(dossier):
-    """Repère les six exports dans le dossier d'après leur nom."""
+def trouver_exports(dossier, cles=None):
+    """Repère les exports dans le dossier d'après leur nom : les six, ou seulement ceux de « cles »."""
+    exports = {k: EXPORTS[k] for k in (cles or EXPORTS)}
     trouves = {}
     for nom in sorted(os.listdir(dossier)):
         if not nom.lower().endswith(".xlsx") or nom.startswith("~$"):
             continue
         # Les fichiers téléchargés peuvent être préfixés (ex. « a9db9673-Visite_... »)
         base = re.sub(r"^[0-9a-f]{8}-", "", nom, flags=re.I).lower()
-        for cle_export, (motif, _) in EXPORTS.items():
+        for cle_export, (motif, _) in exports.items():
             if re.search(motif, base):
                 if cle_export in trouves:
                     raise ErreurExport(
                         f"Deux fichiers correspondent à « {LIBELLES[cle_export]} » : "
                         f"{os.path.basename(trouves[cle_export])} et {nom}. Laissez un seul fichier par export.")
                 trouves[cle_export] = os.path.join(dossier, nom)
-    manquants = [LIBELLES[k] for k in EXPORTS if k not in trouves]
+    manquants = [LIBELLES[k] for k in exports if k not in trouves]
     if manquants:
         raise ErreurExport("Export(s) introuvable(s) dans « entrees » : " + ", ".join(manquants))
     return trouves
