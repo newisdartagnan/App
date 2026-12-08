@@ -8,7 +8,11 @@ const props = defineProps({ compte: Object, lienActivation: String, medecin: Obj
 const base = `/personnel/admin/personnel/${props.compte.id}`;
 const lien = useForm({});
 const ordre = useForm({});
-const profil = useForm({ specialite: props.medecin?.specialite ?? '', presentation: props.medecin?.presentation ?? '' });
+const profil = useForm({
+    specialite: props.medecin?.specialite ?? '',
+    presentation: props.medecin?.presentation ?? '',
+    visites_domicile: props.medecin?.visitesDomicile ?? false,
+});
 const desactivation = useForm({ motif: '', annuler_rendez_vous: false });
 const reactivation = useForm({ motif_reactivation: '' });
 const copie = ref(false);
@@ -81,6 +85,15 @@ const copier = async () => {
                         <label for="presentation" class="etiquette">Présentation (vue par les patients)</label>
                         <textarea id="presentation" v-model="profil.presentation" rows="4" maxlength="2000" class="champ"></textarea>
                         <p v-if="profil.errors.presentation" class="erreur">{{ profil.errors.presentation }}</p>
+                    </div>
+                    <div>
+                        <label class="flex items-start gap-2">
+                            <input v-model="profil.visites_domicile" type="checkbox" class="mt-1">
+                            <span>Fait des visites à domicile
+                                <span class="block text-sm text-slate-600">Proposé aux patients des communes ouvertes (menu « Visites à domicile »). Décocher n'annule pas les visites déjà réservées.</span>
+                            </span>
+                        </label>
+                        <p v-if="profil.errors.visites_domicile" class="erreur">{{ profil.errors.visites_domicile }}</p>
                     </div>
                     <button type="submit" class="bouton-secondaire" :disabled="profil.processing">Enregistrer le profil</button>
                 </form>

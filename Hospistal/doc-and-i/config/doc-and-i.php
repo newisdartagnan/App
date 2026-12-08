@@ -79,6 +79,21 @@ return [
     ],
 
     /*
+    | Visites à domicile : communes desservies et frais de déplacement fixés par
+    | l'administration (écran « Visites à domicile ») ; ces délais, valeurs à
+    | confirmer par le client.
+    */
+    'domicile' => [
+        // Temps de trajet gardé libre dans l'agenda du médecin avant et après
+        // chaque visite (entre une visite et toute autre consultation).
+        'trajet_minutes' => (int) env('DOMICILE_TRAJET_MINUTES', 30),
+        // Retard toléré (embouteillages) : passé ce délai après l'heure, le
+        // patient signale le médecin qui n'est pas venu (remboursé), ou le
+        // médecin arrivé à l'heure constate l'absence du patient.
+        'retard_absence_minutes' => (int) env('DOMICILE_RETARD_ABSENCE_MINUTES', 30),
+    ],
+
+    /*
     | Dossier médical et ordonnance (DOS-01 à DOS-04, PRE-01 à PRE-03).
     */
     'dossier' => [

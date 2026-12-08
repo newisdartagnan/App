@@ -59,6 +59,7 @@ const menus = {
         { groupe: 'Référentiels', liens: [
             { href: '/personnel/admin/personnel', libelle: 'Personnel', picto: 'utilisateurs' },
             { href: '/personnel/admin/tarifs', libelle: 'Spécialités et tarifs', picto: 'etiquette' },
+            { href: '/personnel/admin/zones-domicile', libelle: 'Visites à domicile', picto: 'maison' },
             { href: '/personnel/admin/partenaires', libelle: 'Partenaires', picto: 'batiment' },
             { href: '/personnel/admin/examens', libelle: 'Examens', picto: 'etiquette' },
             { href: '/personnel/admin/jetons-laboratoire', libelle: 'Jetons des laboratoires', picto: 'cle' },

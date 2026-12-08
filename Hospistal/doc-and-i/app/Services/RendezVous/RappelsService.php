@@ -91,9 +91,12 @@ class RappelsService
     {
         $debut = CreneauxService::local($rdv->debut);
         $heure = $debut->format('H:i');
-        $suite = $rdv->estParTelephone()
-            ? ' Le medecin vous appellera sur ce numero.'
-            : ' Ouvrez l\'application quelques minutes avant.';
+        // Jamais l'adresse dans un SMS : le patient la connaît, le médecin la lit dans son agenda.
+        $suite = match (true) {
+            $rdv->estParTelephone() => ' Le medecin vous appellera sur ce numero.',
+            $rdv->estADomicile() => ' Le medecin viendra chez vous : gardez votre telephone allume.',
+            default => ' Ouvrez l\'application quelques minutes avant.',
+        };
 
         if ($colonne === self::COLONNE_DERNIER) {
             return "MEDIHOME : rappel, votre consultation commence a {$heure}.".$suite;

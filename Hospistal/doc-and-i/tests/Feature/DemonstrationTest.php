@@ -11,6 +11,7 @@ use App\Models\Ordonnance;
 use App\Models\Remboursement;
 use App\Models\ResumeConsultation;
 use App\Models\User;
+use App\Models\ZoneDomicile;
 use App\Services\Dossier\CertificatService;
 use App\Services\Dossier\OrdonnanceService;
 use App\Services\Dossier\ResumeService;
@@ -64,5 +65,10 @@ class DemonstrationTest extends TestCase
         foreach (['labo.demo@doc-and-i.local', 'coordination.demo@doc-and-i.local'] as $email) {
             $this->assertTrue(AuthentificationPersonnel::pour(User::where('email', $email)->sole())->estActive());
         }
+
+        // Visites à domicile : la généraliste se déplace, trois communes ouvertes à frais fictifs.
+        $this->assertTrue($medecin->medecin->visites_domicile);
+        $this->assertFalse(User::where('email', 'pediatre.demo@doc-and-i.local')->sole()->medecin->visites_domicile);
+        $this->assertSame(['Gombe', 'Lemba', 'Limete'], ZoneDomicile::desservies('USD')->pluck('commune')->all());
     }
 }
