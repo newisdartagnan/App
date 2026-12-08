@@ -248,6 +248,31 @@ page de vérification ?
 - Chaque lecture des certificats et résumés par le médecin est notée au
   journal des accès du patient.
 
+## Appel vidéo (TLC-01 à TLC-04)
+
+L'appel passe directement d'un navigateur à l'autre (WebRTC), chiffré, jamais
+enregistré ; le serveur ne fait que la mise en relation. Le patient attend
+dans la salle d'attente, le médecin ouvre l'appel depuis son agenda.
+
+- **Chacun se voit** (petite image « Vous », en miroir) et lit sous l'image ce
+  que l'autre reçoit vraiment, mesuré dans le navigateur de l'autre :
+  « Grâce KAPINGA reçoit votre image », « … reçoit votre son ». Le médecin
+  sait donc que le patient le voit et l'entend.
+- **Micro** : une barre bouge quand on parle. Un micro coupé est annoncé à
+  l'autre (« Micro de … coupé ») et rappelé à soi (« Micro coupé : … ne vous
+  entend pas »).
+- **Caméra indisponible** (refusée, ou déjà prise par une autre application) :
+  l'appel continue, l'autre lit « … n'envoie pas d'image » au lieu d'un écran
+  noir, et « Réessayer la caméra » la reprend sans couper l'appel.
+- **Essai sur un seul ordinateur** : deux navigateurs ne peuvent pas se servir
+  de la même webcam en même temps ; le second est donc « sans caméra ». C'est
+  attendu : il voit l'autre, et l'autre lit qu'il n'envoie pas d'image. Pour
+  un vrai essai, un téléphone et un ordinateur.
+- Connexion faible : passage en audio seul (TLC-02). Coupure : reconnexion
+  sans quitter la consultation (TLC-04). Une réponse arrivée en retard ne
+  s'applique jamais à une négociation plus récente (identifiant de
+  négociation).
+
 ## Consultation par téléphone
 
 À la réservation, le patient choisit **en vidéo** (par défaut) ou **par
@@ -316,6 +341,11 @@ automatiquement au premier démarrage du conteneur `db`. `phpunit.xml` impose
 cette base et toutes les valeurs de test ; `tests/TestCase.php` refuse de
 démarrer sur une base dont le nom ne finit pas par `_test`. La base de
 l'application n'est jamais vidée par les tests.
+
+L'appel vidéo se vérifie aussi dans deux vrais navigateurs (caméra et micro
+factices) : `tests/Navigateur/appel-video.mjs`, hors de la suite PHPUnit. Il
+lui faut la base de démonstration, l'application lancée et Playwright ; le
+mode d'emploi est en tête du fichier.
 
 ## Modifier l'interface
 
