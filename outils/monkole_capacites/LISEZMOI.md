@@ -74,9 +74,26 @@ Il fonctionne sans Internet et sans Claude, et donne toujours le même résultat
 ## Installation (une seule fois)
 
 1. Python est déjà installé sur l'ordinateur (Windows). Sinon : <https://www.python.org>, en cochant *Add Python to PATH*.
-2. Copier le dossier `monkole_capacites` sur l'ordinateur (par exemple dans `Documents`).
+2. Lancer le programme depuis le dossier `outils\monkole_capacites` du dépôt `App` cloné sur l'ordinateur : ce dossier
+   se met à jour avec `git pull` (voir ci-dessous). Une copie placée ailleurs ne serait pas mise à jour.
 3. Au premier lancement, `LANCER_MONKOLE.bat` installe le module `openpyxl` (connexion Internet nécessaire **une seule fois**).
    Installation manuelle possible : `py -m pip install openpyxl`.
+
+## Mettre à jour le programme (`git pull`)
+
+Les modifications faites par Claude sont publiées sur GitHub, dans la branche `main` du dépôt `newisdartagnan/App`.
+Pour les récupérer sur l'ordinateur :
+
+1. Fermer les classeurs de ce dossier ouverts dans Excel.
+2. Ouvrir une invite de commandes dans le dossier du dépôt `App` (dans l'Explorateur, taper `cmd` dans la barre
+   d'adresse, puis Entrée).
+3. Taper `git pull origin main`. Git liste les fichiers mis à jour ; `git log -1` affiche la dernière modification reçue.
+
+Ne changent pas : les exports (`entrees`, `entrees_csv`), les classeurs produits (`sorties`) et l'historique
+(`historique`), qui ne sont pas versionnés, ni vos corrections de `Referentiel_Monkole.xlsx` et
+`Dictionnaire_Diagnostics.xlsx` (voir plus haut). Si Git répond « Your local changes to the following files would be
+overwritten by merge », un fichier du programme a été modifié sur l'ordinateur : ne rien forcer, et signaler à Claude
+le nom du fichier indiqué.
 
 ## Utilisation à chaque nouvelle période
 
