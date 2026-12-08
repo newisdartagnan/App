@@ -1,9 +1,9 @@
 """Hospitalisés Evolucare : fichier des séjours à compléter avec le diagnostic d'hospitalisation.
 
 Une ligne par séjour du fichier Hospi_Evolucare (même Num_Dossier et même Date_Entree). Colonnes dans l'ordre demandé :
-Date Entrée, Date Sortie, Patient, Date de Naissance, Sexe, Société, Diag, Site ; Num_Dossier est ajouté à la fin pour
-retrouver le patient dans l'application de l'hôpital et reprendre la saisie lors d'une relance. Les exports Evolucare ne
-contiennent pas le diagnostic d'hospitalisation : la colonne Diag est remplie à la main.
+Date d'entrée, Date Sortie, Patient, Date de Naissance, Sexe, Société, UF (tirée des visites), Diag, Site ; Num_Dossier
+est ajouté à la fin pour retrouver le patient dans l'application de l'hôpital et reprendre la saisie lors d'une relance.
+Les exports Evolucare ne contiennent pas le diagnostic d'hospitalisation : la colonne Diag est remplie à la main.
 """
 import datetime as dt
 import glob
@@ -23,12 +23,15 @@ from .texte import cle, date_heure, dossier, jour, texte, texte_brut
 
 PREFIXE = "Hospitalises_Evolucare_Diag"
 FEUILLE = "Hospitalisations"
-COLONNES = ["Date Entrée", "Date Sortie", "Patient", "Date de Naissance", "Sexe", "Société", "Diag", "Site", "Num_Dossier"]
-LARGEURS = [16, 16, 32, 12, 8, 26, 50, 10, 14]
+COLONNES = ["Date d'entrée", "Date Sortie", "Patient", "Date de Naissance", "Sexe", "Société", "UF", "Diag", "Site",
+            "Num_Dossier"]
+LARGEURS = [16, 16, 32, 12, 8, 26, 22, 50, 10, 14]
+# Noms acceptés à la relecture d'un fichier précédent (la première version écrivait « Date Entrée »)
+ENTETES = {"Date d'entrée": ("Date d'entrée", "Date d’entrée", "Date Entrée")}
 # Cases reprises d'un fichier précédent quand l'export ne les donne pas (Diag est toujours saisi à la main)
-SAISIES = ["Diag", "Site", "Date de Naissance", "Sexe"]
+SAISIES = ["Diag", "Site", "Date de Naissance", "Sexe", "UF"]
 # Cases à fond orange quand l'export ne donne pas la valeur
-DEPUIS_EXPORTS = ["Date Entrée", "Patient", "Date de Naissance", "Sexe", "Société", "Site"]
+DEPUIS_EXPORTS = ["Date d'entrée", "Patient", "Date de Naissance", "Sexe", "Société", "UF", "Site"]
 SITES = ("CSMKL2", "CHME")
 DATE = "dd/mm/yyyy"
 DATE_HEURE = "dd/mm/yyyy hh:mm"
@@ -95,8 +98,9 @@ def cle_sejour(num, patient, entree):
 
 # --------------------------------------------------------------------------------------------------------- séjours
 def infos_visites(visites):
-    """Par Num_Dossier : date de naissance, sexe, nom et PEC (valeur la plus fréquente) et sites des visites Evolucare."""
-    cols = {n: _colonne(visites, n) for n in ("Date", "DOB", "Sexe", "Nom_patient", "PEC", "Etablissement")}
+    """Par Num_Dossier : date de naissance, sexe, nom et PEC (valeur la plus fréquente), UF datées et sites des visites
+    Evolucare."""
+    cols = {n: _colonne(visites, n) for n in ("Date", "DOB", "Sexe", "Nom_patient", "PEC", "UF", "Etablissement")}
     par, sites, connus = defaultdict(lambda: defaultdict(list)), defaultdict(set), set()
     for r in visites:
         k = _cle_dossier(dossier(r["Num_Dossier"]))
@@ -104,7 +108,8 @@ def infos_visites(visites):
             continue
         connus.add(k)
         d = date_heure(r.get(cols["Date"])) if cols["Date"] else None
-        for champ, lire_valeur in (("DOB", _date), ("Sexe", texte), ("Nom_patient", texte), ("PEC", texte)):
+        for champ, lire_valeur in (("DOB", _date), ("Sexe", texte), ("Nom_patient", texte), ("PEC", texte),
+                                   ("UF", texte)):
             v = lire_valeur(r.get(cols[champ])) if cols[champ] else None
             if v is not None:
                 par[k][champ].append((d, v))
@@ -113,7 +118,22 @@ def infos_visites(visites):
         if etab and etab.upper() in SITES:
             sites[k].add(etab.upper())
     infos = {k: {champ: _plus_frequent(v) for champ, v in p.items()} for k, p in par.items()}
+    for k, p in par.items():
+        infos[k]["ufs"] = p.get("UF", [])        # (date de visite, UF) : la UF d'un séjour se lit pendant le séjour
     return infos, sites, connus, cols
+
+
+def uf_du_sejour(ufs, entree, fin):
+    """UF la plus fréquente des visites datées du jour d'entrée au jour « fin » inclus (sans limite si fin est None) ;
+    à défaut, la plus fréquente de toutes les visites du dossier. Renvoie (UF, origine)."""
+    debut = jour(entree) if isinstance(entree, dt.datetime) else None
+    pendant = [(d, u) for d, u in ufs if d is not None and (debut is None or jour(d) >= debut)
+               and (fin is None or jour(d) <= fin)]
+    if pendant:
+        return _plus_frequent(pendant), "séjour"
+    if ufs:
+        return _plus_frequent(ufs), "autres visites"
+    return None, "absente"
 
 
 def construire_lignes(hospi, infos, sites, connus):
@@ -143,11 +163,14 @@ def construire_lignes(hospi, infos, sites, connus):
         else:
             site, motif_site = None, "deux sites"
         patient = (texte(r.get(cols["Nom_patient"])) if cols["Nom_patient"] else None) or info.get("Nom_patient")
-        l = {"Date Entrée": entree, "Date Sortie": sortie, "Patient": patient,
+        # Fin du séjour pour lire la UF des visites : jour de sortie ; sans limite si encore hospitalisé
+        fin = jour(sortie) if isinstance(sortie, dt.datetime) and statut != "en cours" else None
+        uf, origine_uf = uf_du_sejour(info.get("ufs", []), entree, fin)
+        l = {"Date d'entrée": entree, "Date Sortie": sortie, "Patient": patient,
              "Date de Naissance": info.get("DOB"), "Sexe": info.get("Sexe"),
              "Société": (texte(r.get(cols["PEC"])) if cols["PEC"] else None) or info.get("PEC"),
-             "Diag": None, "Site": site, "Num_Dossier": num,
-             "statut": statut, "motif_site": motif_site, "repris": set()}
+             "UF": uf, "Diag": None, "Site": site, "Num_Dossier": num,
+             "statut": statut, "motif_site": motif_site, "origine_uf": origine_uf, "repris": set()}
         l["manquants"] = {c for c in DEPUIS_EXPORTS if l[c] is None}
         l["cle"] = cle_sejour(num, patient, entree)
         lignes.append(l)
@@ -164,11 +187,19 @@ def _valeur_saisie(col, v):
     return t.upper() if (t and col == "Site" and t.upper() in SITES) else t
 
 
+def _position(index, nom):
+    """Index d'une colonne d'un fichier précédent, sous son nom actuel ou un ancien nom (ENTETES) ; None si absente."""
+    for n in ENTETES.get(nom, (nom,)):
+        if cle(n) in index:
+            return index[cle(n)]
+    return None
+
+
 def _entete(rows):
     """(position de la ligne d'en-tête, {clé de colonne: index}) parmi les 5 premières lignes ; (None, None) sinon."""
     for n, row in enumerate(rows[:5]):
         index = {cle(v): i for i, v in enumerate(row) if v is not None}
-        if cle("Date Entrée") in index and cle("Diag") in index:
+        if _position(index, "Date d'entrée") is not None and cle("Diag") in index:
             return n, index
     return None, None
 
@@ -201,12 +232,12 @@ def lire_saisies(sorties):
             continue
 
         def val(row, nom):
-            i = index.get(cle(nom))
+            i = _position(index, nom)
             return row[i] if i is not None and i < len(row) else None
 
         diag = set()
         for row in rows[n + 1:]:
-            k = cle_sejour(dossier(val(row, "Num_Dossier")), texte(val(row, "Patient")), _date(val(row, "Date Entrée")))
+            k = cle_sejour(dossier(val(row, "Num_Dossier")), texte(val(row, "Patient")), _date(val(row, "Date d'entrée")))
             for col in SAISIES:
                 v = _valeur_saisie(col, val(row, col))
                 if v is None:
@@ -256,7 +287,7 @@ def calculer(chemins, visites, hospi, sorties):
     saisies, diag_par_fichier, illisibles = lire_saisies(sorties)
     cible = _normal(R.chemin)
     if cible in {_normal(f) for f in illisibles}:
-        raise ErreurSortie(f"{R.nom} existe déjà mais ne peut pas être relu (colonnes « Date Entrée » et « Diag » "
+        raise ErreurSortie(f"{R.nom} existe déjà mais ne peut pas être relu (colonnes « Date d'entrée » et « Diag » "
                            "introuvables ou fichier abîmé) : il n'est pas remplacé, pour ne pas perdre la saisie. "
                            "Renommez-le (sans commencer par « " + PREFIXE + " ») puis relancez.")
     R.ignores = [os.path.basename(f) for f in illisibles]
@@ -267,7 +298,7 @@ def calculer(chemins, visites, hospi, sorties):
                     if R.perdus else None)
 
     def rang(l):
-        e = l["Date Entrée"]
+        e = l["Date d'entrée"]
         date = isinstance(e, dt.datetime)
         return (not date, e if date else dt.datetime.max, cle(l["Patient"]), l["Num_Dossier"] or "")
     R.lignes.sort(key=rang)
@@ -278,7 +309,7 @@ def calculer(chemins, visites, hospi, sorties):
         "sortis": sum(l["statut"] == "sorti" for l in L),
         "en_cours": sum(l["statut"] == "en cours" for l in L),
         "date_evo": sum(l["statut"] == "date Evolucare" for l in L),
-        "sans_entree": sum("Date Entrée" in l["manquants"] for l in L),
+        "sans_entree": sum("Date d'entrée" in l["manquants"] for l in L),
         "CSMKL2": sum(l["motif_site"] == "retrouvé" and l["Site"] == "CSMKL2" for l in L),
         "CHME": sum(l["motif_site"] == "retrouvé" and l["Site"] == "CHME" for l in L),
         "aucune visite": sum(l["motif_site"] == "aucune visite" for l in L),
@@ -286,12 +317,15 @@ def calculer(chemins, visites, hospi, sorties):
         "deux sites": sum(l["motif_site"] == "deux sites" for l in L),
         "sans_dob": sum("Date de Naissance" in l["manquants"] for l in L),
         "sans_sexe": sum("Sexe" in l["manquants"] for l in L),
+        "uf_sejour": sum(l["origine_uf"] == "séjour" for l in L),
+        "uf_autres": sum(l["origine_uf"] == "autres visites" for l in L),
+        "uf_absente": sum(l["origine_uf"] == "absente" for l in L),
         "diag_repris": sum("Diag" in l["repris"] for l in L),
         "autres_repris": sum(bool(l["repris"] - {"Diag"}) for l in L),
         "diag_a_remplir": sum(l["Diag"] is None for l in L),
     }
     R.n["site_vide"] = R.n["aucune visite"] + R.n["établissement non renseigné"] + R.n["deux sites"]
-    absentes = [f"{c} (visites)" for c in ("DOB", "Sexe", "Etablissement") if not R.cols_visites[c]]
+    absentes = [f"{c} (visites)" for c in ("DOB", "Sexe", "UF", "Etablissement") if not R.cols_visites[c]]
     absentes += [f"{c} (hospitalisations)" for c in ("Nom_patient", "PEC") if not R.cols_hospi[c]]
     if absentes:
         R.avis.append("colonne(s) absente(s) des exports, cases laissées vides : " + ", ".join(absentes) + ".")
@@ -323,7 +357,7 @@ def _feuille_sejours(ws, R):
             c = ws.cell(row=i, column=j, value=v)
             fmt = None
             if isinstance(v, dt.datetime):
-                avec_heure = nom in ("Date Entrée", "Date Sortie") and (v.hour, v.minute, v.second) != (0, 0, 0)
+                avec_heure = nom in ("Date d'entrée", "Date Sortie") and (v.hour, v.minute, v.second) != (0, 0, 0)
                 fmt = DATE_HEURE if avec_heure else DATE
             elif nom == "Num_Dossier":
                 fmt = "@"
@@ -396,8 +430,8 @@ def _notez_bien(ws, R):
     lot = f" du {R.lot:%d/%m/%Y}" if R.lot else ""
     section("COLONNES DU FICHIER")
     tableau(["Colonne", "D'où vient la valeur"], [
-        ("Date Entrée", "« Date_Entree » du fichier Hospi_Evolucare. Une ligne par séjour : même Num_Dossier et même date "
-                        "d'entrée (les extractions quotidiennes sont déjà fusionnées par LANCER_CONVERSION_CSV.bat)."),
+        ("Date d'entrée", "« Date_Entree » du fichier Hospi_Evolucare. Une ligne par séjour : même Num_Dossier et même "
+                          "date d'entrée (les extractions quotidiennes sont déjà fusionnées par LANCER_CONVERSION_CSV.bat)."),
         ("Date Sortie", "Sortie réelle : dernier jour où le patient figure dans l'extraction de 8 h (il n'y est plus le "
                         f"lendemain). Vide : encore hospitalisé à la dernière extraction{lot}. La « Date_Sortie » saisie "
                         "dans Evolucare (sortie proposée à 4 jours dès l'admission) n'est reprise que si le fichier n'a "
@@ -406,6 +440,9 @@ def _notez_bien(ws, R):
         ("Date de Naissance", "« DOB » des visites Evolucare du même Num_Dossier (valeur la plus fréquente)."),
         ("Sexe", "« Sexe » des visites Evolucare du même Num_Dossier."),
         ("Société", "« PEC » (prise en charge) du fichier Hospi_Evolucare (à défaut, celle des visites)."),
+        ("UF", "« UF » des visites Evolucare du même Num_Dossier datées pendant le séjour (du jour d'entrée au jour de "
+               "sortie ; sans limite de fin si le patient est encore hospitalisé) : la plus fréquente, à égalité la plus "
+               "récente. À défaut, la plus fréquente de toutes ses visites du fichier."),
         ("Diag", "À remplir à la main d'après l'application de l'hôpital : les exports Evolucare ne contiennent pas le "
                  "diagnostic d'hospitalisation."),
         ("Site", "« Etablissement » des visites Evolucare du même Num_Dossier, seulement s'il est unique (CSMKL2 ou "
@@ -423,7 +460,7 @@ def _notez_bien(ws, R):
     tableau(["Indicateur", "Nombre", "Précision"], [
         ("Séjours (une ligne chacun)", n["sejours"], "Lignes du fichier Hospi_Evolucare."),
         *sorties,
-        ("Sans date d'entrée", n["sans_entree"], "Date Entrée vide dans l'export."),
+        ("Sans date d'entrée", n["sans_entree"], "Date d'entrée vide dans l'export."),
         ("Site retrouvé", n["CSMKL2"] + n["CHME"], f"CSMKL2 : {n['CSMKL2']} ; CHME : {n['CHME']}."),
         ("Site vide : aucune visite Evolucare", n["aucune visite"],
          "Dossier absent du fichier des visites (par exemple, aucune visite pendant sa période)."),
@@ -432,14 +469,18 @@ def _notez_bien(ws, R):
         ("Site vide : visites sur les deux sites", n["deux sites"], "Le séjour peut être dans l'un ou l'autre : à compléter."),
         ("Date de naissance absente des exports", n["sans_dob"], "Case à fond orange."),
         ("Sexe absent des exports", n["sans_sexe"], "Case à fond orange."),
+        ("UF : visites pendant le séjour", n["uf_sejour"], "UF des visites datées du jour d'entrée au jour de sortie."),
+        ("UF : autres visites du dossier", n["uf_autres"], "Aucune visite pendant le séjour : UF la plus fréquente de ses "
+                                                           "autres visites du fichier."),
+        ("UF absente des exports", n["uf_absente"], "Aucune visite Evolucare du dossier : case à fond orange."),
         ("Diagnostics repris d'un fichier précédent", n["diag_repris"],
          f"Même séjour dans un fichier « {PREFIXE}_… » du dossier sorties."),
-        ("Autres cases reprises (site, naissance, sexe)", n["autres_repris"], "Séjours dont au moins une case complétée à "
-                                                                              "la main a été reprise."),
+        ("Autres cases reprises (site, naissance, sexe, UF)", n["autres_repris"], "Séjours dont au moins une case complétée "
+                                                                                  "à la main a été reprise."),
         ("Diagnostics à remplir", n["diag_a_remplir"], "Cases Diag encore vides."),
         *([("Ancien fichier conservé", len(R.perdus), f"{os.path.basename(R.sauvegarde)} : diagnostics de séjours qui ne "
                                                       "sont plus dans les exports.")] if R.sauvegarde else []),
-        *([("Fichiers ignorés", len(R.ignores), "Illisibles ou sans colonnes « Date Entrée » et « Diag » : "
+        *([("Fichiers ignorés", len(R.ignores), "Illisibles ou sans colonnes « Date d'entrée » et « Diag » : "
                                                 + ", ".join(R.ignores) + ".")] if R.ignores else []),
     ])
 
@@ -449,12 +490,12 @@ def _notez_bien(ws, R):
         "(rechercher le patient par son Num_Dossier, dernière colonne). Compléter si besoin les cases à fond orange, puis "
         "enregistrer.",
         "2. Relancer LANCER_HOSPI_DIAG.bat (nouvelles extractions, nouvelle période) ne fait pas perdre la saisie : les cases "
-        f"Diag, Site, Date de Naissance et Sexe remplies dans les fichiers « {PREFIXE}_… » du dossier sorties sont reprises "
+        f"Diag, Site, Date de Naissance, Sexe et UF remplies dans les fichiers « {PREFIXE}_… » du dossier sorties sont reprises "
         "pour le même séjour (même Num_Dossier et même date d'entrée), y compris d'une période à l'autre. Si deux fichiers "
         "donnent des valeurs différentes, celle du fichier enregistré le plus récemment est retenue.",
         "3. Continuer la saisie dans le fichier le plus récent et garder les anciens dans le dossier sorties (un fichier "
-        "renommé ou déplacé n'est plus repris). Ne pas modifier les colonnes Num_Dossier et Date Entrée : elles identifient "
-        "le séjour.",
+        "renommé ou déplacé n'est plus repris). Ne pas modifier les colonnes Num_Dossier et Date d'entrée : elles "
+        "identifient le séjour.",
         "4. Pour corriger un diagnostic, écrire le bon à la place : une case vidée est de nouveau remplie à la relance si un "
         "autre fichier contient encore l'ancienne valeur.",
         "5. Fermer le fichier dans Excel avant de relancer. Si un séjour déjà diagnostiqué n'est plus dans les exports, "

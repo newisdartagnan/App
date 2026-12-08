@@ -49,7 +49,7 @@ def main(argv):
     for avis in R.avis:
         print(f"   ATTENTION : {avis}")
     for nom in R.ignores:
-        print(f"   NOTE : {nom} ignoré pour la reprise des saisies (illisible ou sans colonnes « Date Entrée » et « Diag »).")
+        print(f"   NOTE : {nom} ignoré pour la reprise des saisies (illisible ou sans colonnes « Date d'entrée » et « Diag »).")
     if R.debut:
         print(f"Période : du {R.debut:%d/%m/%Y} au {R.fin:%d/%m/%Y}")
     n = R.n
@@ -62,6 +62,8 @@ def main(argv):
           f"(aucune visite {n['aucune visite']}, deux sites {n['deux sites']}, établissement non renseigné "
           f"{n['établissement non renseigné']})")
     print(f"Date de naissance absente des exports : {n['sans_dob']} | sexe absent : {n['sans_sexe']}")
+    print(f"UF : visites pendant le séjour {n['uf_sejour']} | autres visites du dossier {n['uf_autres']} | "
+          f"absente {n['uf_absente']}")
     print(f"Diagnostics repris des fichiers précédents : {n['diag_repris']} | à remplir : {n['diag_a_remplir']}")
     try:
         hospi_diag.enregistrer(R)

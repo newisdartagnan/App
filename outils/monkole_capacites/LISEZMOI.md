@@ -291,12 +291,13 @@ une ligne par séjour, à compléter dans la colonne **Diag** (fond jaune) en re
 
 | Colonne | D'où vient la valeur |
 |---|---|
-| Date Entrée | `Date_Entree` du fichier Hospi_Evolucare |
+| Date d'entrée | `Date_Entree` du fichier Hospi_Evolucare |
 | Date Sortie | sortie réelle : dernier jour où le patient figure dans l'extraction de 8 h ; vide = encore hospitalisé à la dernière extraction. La `Date_Sortie` d'Evolucare n'est reprise que si le fichier n'a pas les colonnes d'extraction |
 | Patient | `Nom_patient` (Hospi, sinon visites) |
 | Date de Naissance | `DOB` des visites Evolucare du même `Num_Dossier` |
 | Sexe | `Sexe` des visites Evolucare du même `Num_Dossier` |
 | Société | `PEC` (Hospi, sinon visites) |
+| UF | `UF` des visites Evolucare du même `Num_Dossier` datées pendant le séjour (la plus fréquente ; à défaut, celle de ses autres visites) |
 | Diag | à remplir à la main |
 | Site | `Etablissement` des visites du même `Num_Dossier`, s'il est unique (CSMKL2 ou CHME) |
 | Num_Dossier | ajouté en dernière colonne, pour retrouver le patient dans l'application et reprendre la saisie |
@@ -304,11 +305,11 @@ une ligne par séjour, à compléter dans la colonne **Diag** (fond jaune) en re
 Les cases à fond orange sont absentes des exports (patient sans visite Evolucare dans le fichier des visites, ou vu sur
 les deux sites) : les compléter si besoin. La feuille « Notez bien » donne les règles et les chiffres de la période.
 
-**La saisie n'est pas perdue en relançant** : les cases Diag, Site, Date de Naissance et Sexe déjà remplies dans les
-fichiers `Hospitalises_Evolucare_Diag_…` du dossier `sorties` sont reprises pour le même séjour (même `Num_Dossier`,
+**La saisie n'est pas perdue en relançant** : les cases Diag, Site, Date de Naissance, Sexe et UF déjà remplies dans
+les fichiers `Hospitalises_Evolucare_Diag_…` du dossier `sorties` sont reprises pour le même séjour (même `Num_Dossier`,
 même date d'entrée), y compris d'une période à l'autre ; si deux fichiers diffèrent, celui enregistré le plus récemment
 l'emporte. Continuer la saisie dans le fichier le plus récent, garder les anciens fichiers dans `sorties`, fermer le
-fichier dans Excel avant de relancer et ne pas modifier les colonnes `Num_Dossier` et Date Entrée. Si un séjour déjà
+fichier dans Excel avant de relancer et ne pas modifier les colonnes `Num_Dossier` et Date d'entrée. Si un séjour déjà
 diagnostiqué n'est plus dans les exports (date d'entrée corrigée dans Evolucare, par exemple), l'ancien fichier est
 d'abord conservé sous le nom `…_sauvegarde_<date>.xlsx`.
 
