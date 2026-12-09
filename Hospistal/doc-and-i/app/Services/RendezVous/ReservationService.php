@@ -2,17 +2,19 @@
 
 namespace App\Services\RendezVous;
 
+use App\Enums\ModeConsultation;
 use App\Enums\MotifRemboursement;
 use App\Enums\StatutConsultation;
 use App\Enums\StatutPaiement;
-use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use App\Models\Consultation;
 use App\Models\DemandeConsultation;
+use App\Models\DemandeDuJour;
 use App\Models\Medecin;
 use App\Models\Paiement;
 use App\Models\RendezVous;
 use App\Models\TypeConsultation;
+use App\Models\ZoneDomicile;
 use App\Services\Paiement\RemboursementService;
 use App\Support\Montant;
 use Carbon\CarbonImmutable;
@@ -30,6 +32,12 @@ use Illuminate\Support\Facades\DB;
  * médecin passent l'une après l'autre, et la seconde voit la première. Les
  * index uniques partiels de rendez_vous restent la dernière défense ; leur
  * violation devient un refus lisible, jamais une erreur 500.
+ *
+ * Visite à domicile : chez un médecin qui se déplace, dans une commune
+ * desservie ; les frais de déplacement de la commune (même devise que la
+ * consultation) s'ajoutent au prix, figés avec lui (RG-13). Le créneau doit
+ * laisser le temps du trajet (CreneauxService), y compris pour un report ou
+ * une reprise après paiement tardif.
  */
 class ReservationService
 {
@@ -57,7 +65,8 @@ class ReservationService
      *
      * - en attente, dans le délai : confirmé ;
      * - en attente échue, ou expiré : repris si le créneau est encore libre,
-     *   la demande toujours ouverte et l'heure encore réservable ; sinon
+     *   la demande toujours ouverte et l'heure encore réservable (consultation
+     *   du jour : heure encore libre et pas encore commencée) ; sinon
      *   IMPOSSIBLE (le paiement sera remboursé) ;
      * - déjà confirmé : DEJA_CONFIRME ; annulé ou autre : IMPOSSIBLE.
      *
@@ -96,7 +105,7 @@ class ReservationService
 
             if ($demande->statut !== 'ouverte'
                 || ! $medecin->estReservable()
-                || ! $this->creneaux->estPropose($medecin, $type, $rdv->debut, $rdv->id)) {
+                || ! $this->encoreReservable($rdv, $medecin, $type)) {
                 return self::IMPOSSIBLE;
             }
 
@@ -109,6 +118,23 @@ class ReservationService
         });
     }
 
+    /**
+     * Reprise après paiement tardif : l'heure du rendez-vous est-elle encore
+     * libre et réservable ? Un rendez-vous ordinaire doit retomber sur un
+     * créneau proposé ; une consultation du jour (hors des plages du médecin)
+     * doit seulement ne pas avoir commencé et ne toucher ni rendez-vous ni
+     * absence.
+     */
+    private function encoreReservable(RendezVous $rdv, Medecin $medecin, TypeConsultation $type): bool
+    {
+        if (! $rdv->estDuJour()) {
+            return $this->creneaux->estPropose($medecin, $type, $rdv->debut, $rdv->id, $rdv->estADomicile());
+        }
+
+        return $rdv->debut > CarbonImmutable::now()
+            && $this->creneaux->heuresLibres($medecin, $rdv->debut, $rdv->debut, (int) $type->duree_minutes, 1, $rdv->id) !== [];
+    }
+
     /** Verrou de l'agenda du médecin, pour l'ordre des verrous des autres lots (médecin, puis lignes). */
     public function verrouillerAgenda(string $medecinId): void
     {
@@ -117,28 +143,40 @@ class ReservationService
 
     /**
      * Bloque le créneau le temps du paiement : rendez-vous en attente de
-     * paiement, prix et devise recopiés du type (RG-13).
+     * paiement, prix et devise recopiés du type (RG-13), frais de
+     * déplacement de la commune ajoutés pour une visite à domicile.
      *
      * @throws ReservationRefusee
      */
-    public function reserver(DemandeConsultation $demande, Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut, ModeConsultation $mode = ModeConsultation::Video): RendezVous
+    public function reserver(DemandeConsultation $demande, Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut, ModeConsultation $mode = ModeConsultation::Video, ?VisiteDomicile $visite = null): RendezVous
     {
         $debut = CreneauxService::local($debut);
+        $domicile = $mode === ModeConsultation::Domicile;
+        if ($domicile && ($visite === null || $visite->commune === '' || $visite->adresse === '')) {
+            throw new ReservationRefusee('Pour une visite à domicile, indiquez votre commune et votre adresse.');
+        }
 
-        return $this->traduireViolations(fn () => DB::transaction(function () use ($demande, $medecin, $type, $debut, $mode) {
+        return $this->traduireViolations(fn () => DB::transaction(function () use ($demande, $medecin, $type, $debut, $mode, $domicile, $visite) {
             $this->verrouillerMedecin($medecin->id);
 
             $demande = DemandeConsultation::whereKey($demande->id)->lockForUpdate()->firstOrFail();
             $this->verifierDemandeOuverte($demande);
 
+            // Consultation du jour en attente d'un médecin : une chose à la fois
+            // (son acceptation créerait une seconde attente de paiement).
+            if (DemandeDuJour::where('patient_id', $demande->patient_id)->where('statut', DemandeDuJour::EN_ATTENTE)->exists()) {
+                throw new ReservationRefusee('Vous avez une demande de consultation du jour en cours : attendez la réponse d\'un médecin, ou annulez-la avant de réserver un créneau.');
+            }
+
             $medecin = Medecin::findOrFail($medecin->id);
             $type = TypeConsultation::findOrFail($type->id);
             $this->creneaux->verifierOffre($medecin, $type);
+            $zone = $domicile ? $this->zoneDesservie($medecin, $type, $visite) : null;
 
             $maintenant = CarbonImmutable::now();
             $this->expirerAttentesEchues($medecin->id, $demande->patient_id);
 
-            if (! $this->creneaux->estPropose($medecin, $type, $debut)) {
+            if (! $this->creneaux->estPropose($medecin, $type, $debut, null, $domicile)) {
                 throw new ReservationRefusee('Ce créneau n\'est plus disponible. Choisissez-en un autre.');
             }
 
@@ -152,10 +190,16 @@ class ReservationService
                 'fin' => $debut->addMinutes($type->duree_minutes),
                 'statut' => StatutRendezVous::EnAttentePaiement,
                 'expire_le' => $maintenant->addMinutes((int) config('doc-and-i.rendez_vous.delai_paiement_minutes')),
-                'prix' => $type->prix,
+                // Même prix en vidéo et au téléphone (à revoir si le client fixe un tarif propre) ;
+                // à domicile, les frais de déplacement de la commune en plus.
+                'prix' => $zone === null ? $type->prix
+                    : Montant::depuisCentimes(Montant::enCentimes((string) $type->prix) + Montant::enCentimes((string) $zone->frais)),
                 'devise' => $type->devise,
-                // Même prix en vidéo et au téléphone (à revoir si le client fixe un tarif propre).
                 'mode' => $mode,
+                'domicile_commune' => $zone?->commune,
+                'domicile_adresse' => $zone ? $visite->adresse : null,
+                'domicile_repere' => $zone ? $visite->repere : null,
+                'frais_deplacement' => $zone?->frais,
             ])->save();
 
             $demande->specialite_id = $type->specialite_id;
@@ -374,11 +418,14 @@ class ReservationService
             if (! $medecin->estReservable()) {
                 throw new ReservationRefusee('Ce médecin ne reçoit pas de rendez-vous en ce moment.');
             }
+            if ($rdv->estADomicile() && ! $medecin->visites_domicile) {
+                throw new ReservationRefusee('Ce médecin ne fait plus de visites à domicile : ce rendez-vous ne peut plus être déplacé. Vous pouvez l\'annuler.');
+            }
 
             $type = TypeConsultation::findOrFail($rdv->type_consultation_id);
             $this->expirerAttentesEchues($medecin->id);
 
-            if (! $this->creneaux->estPropose($medecin, $type, $nouveauDebut, $rdv->id)) {
+            if (! $this->creneaux->estPropose($medecin, $type, $nouveauDebut, $rdv->id, $rdv->estADomicile())) {
                 throw new ReservationRefusee('Ce créneau n\'est plus disponible. Choisissez-en un autre.');
             }
 
@@ -516,6 +563,28 @@ class ReservationService
         }
     }
 
+    /**
+     * Visite à domicile : médecin qui se déplace, commune ouverte, frais dans
+     * la devise de la consultation.
+     *
+     * @throws ReservationRefusee
+     */
+    private function zoneDesservie(Medecin $medecin, TypeConsultation $type, VisiteDomicile $visite): ZoneDomicile
+    {
+        if (! $medecin->visites_domicile) {
+            throw new ReservationRefusee('Ce médecin ne fait pas de visites à domicile.');
+        }
+
+        $zone = ZoneDomicile::desservies()->where('commune', $visite->commune)->first()
+            ?? throw new ReservationRefusee('Pas encore de visite à domicile dans cette commune.');
+
+        if ($zone->devise !== $type->devise) {
+            throw new ReservationRefusee('Les frais de déplacement de cette commune ne sont pas fixés dans la devise de la consultation.');
+        }
+
+        return $zone;
+    }
+
     /** Verrou consultatif du médecin, rendu à la fin de la transaction. */
     private function verrouillerMedecin(string $medecinId): void
     {
@@ -528,6 +597,7 @@ class ReservationService
             'ouverte' => null,
             'orientee_urgence' => throw new ReservationRefusee('Vos réponses signalent une urgence : rendez-vous tout de suite dans un service d\'urgence.'),
             'reservee' => throw new ReservationRefusee('Cette demande a déjà un rendez-vous. Retrouvez-le dans « Mes rendez-vous ».'),
+            'en_attente_medecin' => throw new ReservationRefusee('Cette demande attend un médecin pour aujourd\'hui. Annulez-la pour choisir un créneau.'),
             default => throw new ReservationRefusee('Cette demande est close. Faites une nouvelle demande.'),
         };
     }

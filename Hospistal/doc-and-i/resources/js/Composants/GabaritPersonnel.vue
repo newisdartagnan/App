@@ -25,6 +25,7 @@ const menus = {
         { groupe: 'Consultations', liens: [
             { href: '/personnel/medecin', libelle: 'Accueil', picto: 'accueil' },
             { href: '/personnel/medecin/agenda', libelle: 'Agenda', picto: 'calendrier' },
+            { href: '/personnel/medecin/consultations-du-jour', libelle: 'Consultations du jour', picto: 'horloge' },
             { href: '/personnel/medecin/resultats', libelle: 'Résultats à valider', picto: 'coche' },
             { href: '/personnel/medecin/alertes', libelle: 'Alertes', picto: 'alerte' },
         ] },
@@ -59,6 +60,7 @@ const menus = {
         { groupe: 'Référentiels', liens: [
             { href: '/personnel/admin/personnel', libelle: 'Personnel', picto: 'utilisateurs' },
             { href: '/personnel/admin/tarifs', libelle: 'Spécialités et tarifs', picto: 'etiquette' },
+            { href: '/personnel/admin/zones-domicile', libelle: 'Visites à domicile', picto: 'maison' },
             { href: '/personnel/admin/partenaires', libelle: 'Partenaires', picto: 'batiment' },
             { href: '/personnel/admin/examens', libelle: 'Examens', picto: 'etiquette' },
             { href: '/personnel/admin/jetons-laboratoire', libelle: 'Jetons des laboratoires', picto: 'cle' },

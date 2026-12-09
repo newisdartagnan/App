@@ -259,22 +259,30 @@ final class ComptePersonnelService
         $valides = Validator::make($donnees, [
             'specialite' => ['required', Rule::exists('specialites', 'slug')->where('active', true)],
             'presentation' => ['nullable', 'string', 'max:2000'],
-        ], ['specialite.exists' => 'Spécialité inconnue ou inactive.'])->validate();
+            // Visites à domicile : absente du formulaire, le choix déjà fait ne change pas.
+            'visites_domicile' => ['sometimes', 'boolean'],
+        ], [
+            'specialite.exists' => 'Spécialité inconnue ou inactive.',
+            'visites_domicile.boolean' => 'Cochez ou décochez la case des visites à domicile.',
+        ])->validate();
 
         return DB::transaction(function () use ($medecin, $admin, $valides) {
             $m = Medecin::with('specialite')->whereKey($medecin->id)->lockForUpdate()->firstOrFail();
             $avant = $m->specialite->slug;
+            $visitesAvant = (bool) $m->visites_domicile;
 
             $m->fill([
                 'specialite_id' => Specialite::where('slug', $valides['specialite'])->value('id'),
                 'presentation' => filled($valides['presentation'] ?? null) ? trim($valides['presentation']) : null,
-            ])->save();
+            ] + (array_key_exists('visites_domicile', $valides) ? ['visites_domicile' => (bool) $valides['visites_domicile']] : []))->save();
 
             $this->journal()->consigner($admin, 'medecin.profil_modifie', $m->user, [
                 'specialite_avant' => $avant,
                 'specialite' => $valides['specialite'],
                 'presentation_modifiee' => $m->wasChanged('presentation'),
-            ]);
+            ] + ($m->wasChanged('visites_domicile')
+                ? ['visites_domicile_avant' => $visitesAvant, 'visites_domicile' => (bool) $m->visites_domicile]
+                : []));
 
             return $m;
         });

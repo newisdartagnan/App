@@ -37,9 +37,12 @@ class ConsultationController extends ControleurMedecin
                 'heure' => $debut->format('H:i').' – '.$rdv->fin->setTimezone(DisponibilitesMedecinService::FUSEAU)->format('H:i'),
                 'patient' => trim($rdv->patient->prenom.' '.mb_strtoupper((string) $rdv->patient->nom)),
                 'mode' => $rdv->mode->value,
-                // Au téléphone seulement, et au médecin de CE rendez-vous dans la fenêtre (entrer vient de le vérifier) :
-                // le numéro vérifié du patient, à appeler.
-                'telephone' => $rdv->estParTelephone() ? $rdv->patient->telephone : null,
+                // Au téléphone ou à domicile seulement, et au médecin de CE rendez-vous dans la fenêtre (entrer vient
+                // de le vérifier) : le numéro vérifié du patient, à appeler (à domicile : s'il ne trouve pas l'adresse).
+                'telephone' => $rdv->sansAppelVideo() ? $rdv->patient->telephone : null,
+                'domicile' => $rdv->estADomicile()
+                    ? ['commune' => $rdv->domicile_commune, 'adresse' => $rdv->domicile_adresse, 'repere' => $rdv->domicile_repere]
+                    : null,
             ],
             'appel' => $salle->proprietes($consultation, $request->user(), $role, route('personnel.medecin.consultation.signaux', $rdv->id), route('personnel.medecin.consultation.presence', $rdv->id)),
         ]);

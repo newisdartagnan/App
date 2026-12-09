@@ -32,6 +32,7 @@ le nom technique `doc-and-i`.
 | PAY-07 | Remboursement validé par un second agent de caisse, rendu sur le même moyen | Fait |
 | PAY-09 | Journal de caisse ; reversement des honoraires préparé et payé par deux agents | Fait |
 | RG-01 à RG-05 | Paiement d'avance, idempotence, paiement tardif (créneau repris ou remboursé), remboursement à l'annulation | Fait |
+| — | Consultation du jour, sans rendez-vous (voyage, visa) : demande aux médecins de garde, le premier qui accepte fixe l'heure, paiement ordinaire | Fait |
 
 ## Lancer l'application (Docker, rien à installer d'autre)
 
@@ -280,6 +281,117 @@ le client fixe un tarif propre).
   patient (validé par un second agent). Décision et motif sont tracés.
   Le patient est prévenu de la décision par SMS ; le médecin voit l'état de
   la confirmation dans son agenda (« Consultations terminées »).
+- **Patient injoignable, constaté par le médecin** : le patient est prévenu
+  par SMS et la même question lui est posée (« Le médecin a noté que vous
+  n'avez pas répondu à son appel. Est-ce exact ? ») ; les honoraires
+  attendent sa réponse ou les 72 heures, comme pour un appel.
+
+## Visite à domicile
+
+Troisième mode, après la vidéo et le téléphone : **le médecin vient chez le
+patient**. Rien n'est ouvert au départ : l'administrateur décide où et avec
+quels médecins.
+
+Mise en place, dans l'espace administrateur :
+
+- **« Visites à domicile »** : les 24 communes de Kinshasa, toutes fermées et
+  sans frais au départ. Pour chacune : frais de déplacement (0 = offert),
+  devise (USD ou CDF), ouverture. Une commune ne s'ouvre qu'avec des frais
+  fixés. Chaque changement est noté au journal et vaut pour les réservations
+  suivantes : une visite déjà réservée garde ses frais.
+- **Fiche du médecin** : case « Fait des visites à domicile », décochée par
+  défaut. La décocher n'annule pas les visites déjà réservées (elles ne
+  peuvent plus être déplacées, seulement annulées).
+
+Réservation :
+
+- Le choix « À domicile » n'apparaît que si un médecin de la spécialité se
+  déplace et qu'au moins une commune est ouverte dans la devise du tarif.
+- Le patient choisit sa commune, donne son adresse et, s'il veut, un repère.
+  Il paie d'avance la consultation et les frais de sa commune ensemble ; la
+  facture détaille la part du déplacement.
+- **Temps de trajet** : le médecin garde 30 minutes libres avant et après
+  chaque visite (`DOMICILE_TRAJET_MINUTES`). Les heures proposées en tiennent
+  compte, au report aussi.
+- L'adresse et le repère sont chiffrés en base. Ils ne sont montrés qu'au
+  patient et au médecin de ce rendez-vous une fois confirmé (agenda,
+  consultation), jamais dans un SMS ni dans la liste « Mes rendez-vous ». Le
+  rappel SMS dit seulement « le médecin viendra chez vous ».
+
+Le jour de la visite :
+
+- Le médecin ouvre la visite depuis son agenda : adresse, numéro du patient
+  (s'il ne trouve pas la maison), dossier, note, ordonnance, certificats. Pas
+  de vidéo ni de messagerie. Arrivé, il touche **« Je suis chez le patient »** :
+  la consultation commence ; il la termine après 2 minutes au moins.
+- **Patient absent** : 30 minutes après l'heure (`DOMICILE_RETARD_ABSENCE_MINUTES`,
+  jamais moins que les 10 minutes de la vidéo), le médecin constate l'absence
+  (pas de remboursement). Le patient est prévenu par SMS et peut répondre
+  « Non, j'étais là ».
+- **Médecin qui ne vient pas** : 30 minutes après l'heure, le patient le
+  signale depuis la page de son rendez-vous (remboursement intégral,
+  déplacement compris). Une arrivée jamais notée vaut absence du médecin à la
+  fermeture de la salle.
+- **Visite interrompue** : remboursement intégral, déplacement compris.
+- **« Le médecin est-il bien venu chez vous ? »** : comme au téléphone, le
+  patient confirme ou conteste dans les 72 heures ; une contestation bloque
+  les honoraires jusqu'à la décision de la caisse (« Appels contestés »).
+
+À confirmer par le client (réglages de démonstration) : les 30 minutes de
+trajet et de retard toléré ; des frais par commune, les mêmes pour tous les
+médecins ; la commission de la plateforme prise aussi sur les frais de
+déplacement ; le remboursement intégral, déplacement compris, d'une visite
+interrompue ; l'autorisation des médecins par l'administrateur seul.
+
+## Consultation du jour (sans rendez-vous)
+
+Pour le patient qui doit consulter **aujourd'hui** (certificat pour un
+voyage, un visa…) et ne peut pas attendre un créneau du lendemain.
+
+Côté patient :
+
+- Après sa demande, sur l'écran de choix : **« Aujourd'hui, au plus vite »**,
+  avec le nombre de médecins de garde. Il choisit la vidéo ou le téléphone,
+  et l'heure limite : dans l'heure, dans les 2 heures ou dans les 4 heures.
+- Les médecins de garde de la spécialité reçoivent un SMS, sans nom ni motif.
+  La page d'attente se met à jour seule ; le patient peut annuler tant que
+  personne n'a accepté.
+- Le premier médecin qui accepte fixe l'heure. Le patient reçoit un SMS et
+  paie dans les 15 minutes, comme pour un rendez-vous, au prix du type de
+  consultation. Une fois payée, la consultation est confirmée et le médecin
+  reçoit un SMS. Un paiement en retard reprend la consultation si l'heure est
+  encore libre (RG-03).
+- Personne n'a accepté à temps : la demande expire et le patient reçoit un
+  SMS. Il n'a rien payé et peut choisir un créneau.
+- Une seule demande du jour à la fois, 3 par jour au plus. Pas de réservation
+  d'un créneau pendant qu'une demande du jour attend un médecin.
+
+Côté médecin, menu **« Consultations du jour »** :
+
+- **Garde** de 1, 2, 4 ou 8 heures : il reçoit alors un SMS à chaque nouvelle
+  demande de sa spécialité. Sans garde, il voit quand même les demandes.
+- Chaque demande montre le type, le mode, le prix et l'heure limite, jamais
+  le nom ni le motif du patient. Le médecin choisit une heure libre de son
+  agenda et accepte : au moins 20 minutes plus tard (le temps de payer),
+  jamais sur un rendez-vous ou une absence, mais possible en dehors de ses
+  plages. Le nom et le motif apparaissent ensuite dans son agenda.
+- L'accueil de l'espace médecin compte les demandes en attente.
+
+Tâche planifiée : `rdv:expirer-demandes-du-jour`, chaque minute.
+Vérification dans deux vrais navigateurs (base de démonstration) :
+`node tests/Navigateur/consultation-du-jour.mjs`.
+
+À confirmer par le client (réglages de démonstration, section
+`consultation_du_jour` de `config/doc-and-i.php`) :
+
+- les délais proposés (1, 2, 4 heures), les durées de garde, 3 demandes par
+  jour et par patient ;
+- le prix : celui du type, sans supplément d'urgence ;
+- l'annulation : les règles RG-04 restent les mêmes. Une consultation du jour
+  annulée par le patient moins de 2 heures avant n'est donc pas remboursée ;
+- un type « Certificat médical (voyage, visa) » à créer par l'administrateur
+  (« Spécialités et tarifs »), avec son prix (la démonstration en crée un, à
+  prix fictif).
 
 ## Mise en production
 

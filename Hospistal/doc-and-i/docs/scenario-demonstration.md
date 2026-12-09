@@ -157,6 +157,54 @@ Caisse : « Journal » → totaux du jour **par devise** (USD et CDF jamais
 additionnés), par moyen de paiement et par médecin. « Factures » : recherche
 par numéro, PDF.
 
+## 10. Visite à domicile
+
+Préparé par `demo:preparer` : la généraliste (Dr MUKENDI) se déplace, et trois
+communes sont ouvertes à 5,00 USD de déplacement (frais fictifs) : Gombe,
+Lemba, Limete.
+
+1. Patient : demander une consultation de médecine générale, puis, sur la
+   page des créneaux, choisir **« À domicile »**, la commune, l'adresse et un
+   repère. Moins d'heures sont proposées : le médecin garde 30 minutes de
+   trajet avant et après chaque visite.
+2. Payer : le prix comprend le déplacement (10,00 + 5,00 USD) ; le reçu
+   détaille la part du déplacement.
+3. Médecin : l'agenda montre l'adresse, le repère et le numéro du patient.
+   « Ouvrir la visite », puis **« Je suis chez le patient »** : la
+   consultation commence (pas de vidéo).
+4. Après la fin, le patient répond sur la page du rendez-vous : « Le médecin
+   est-il bien venu chez vous ? ».
+
+**À montrer** : l'adresse n'est dans aucun SMS ; l'administrateur ouvre ou
+ferme une commune et fixe ses frais (« Visites à domicile »), et coche, sur la
+fiche d'un médecin, « Fait des visites à domicile ». Chaque changement est au
+journal.
+
+## 11. Consultation du jour (sans rendez-vous)
+
+Préparé par `demo:preparer` : la généraliste (Dr MUKENDI) est de garde pour
+12 heures, et le type « Certificat médical (voyage, visa) » est proposé (prix
+fictif).
+
+1. Patient (par exemple Jean-Paul, 0810000102) : demander une consultation
+   (motif : « certificat pour un visa »), choisir **Médecine générale**, le
+   type « Certificat médical (voyage, visa) », puis **« Aujourd'hui, au plus
+   vite »**. Choisir le téléphone ou la vidéo, et « Dans les 2 heures ».
+2. La page d'attente se met à jour seule. Dans `storage/logs/laravel.log` :
+   le SMS envoyé au médecin, sans nom ni motif.
+3. Médecin : menu **« Consultations du jour »**. La demande montre le type,
+   le mode et l'heure limite, pas le patient. Choisir une heure, puis
+   **« Accepter »**.
+4. Patient : la page d'attente mène d'elle-même au rendez-vous ; payer dans
+   les 15 minutes. Le médecin reçoit un SMS : la consultation est confirmée.
+
+**À montrer** : sans médecin de garde (« Arrêter ma garde »), le bouton du
+patient est désactivé ; si personne n'accepte avant l'heure limite, la demande
+expire et le patient, qui n'a rien payé, est prévenu par SMS.
+
+Vérification automatique dans deux navigateurs :
+`node tests/Navigateur/consultation-du-jour.mjs`.
+
 ## Ce qui ne se montre pas encore
 
 - **Reversement des honoraires** : il porte sur des jours clos (au plus tard

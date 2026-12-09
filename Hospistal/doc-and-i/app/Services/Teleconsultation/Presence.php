@@ -44,9 +44,10 @@ final class Presence
             if (! $c->statut->estOuverte() || ! $this->acces->dansLaFenetre($rdv)) {
                 throw new AccesRefuse('La salle de consultation est fermée.');
             }
-            // Au téléphone, la présence ne se mesure pas : le médecin déclare l'appel (FinConsultation::appelRepondu).
-            if ($rdv->estParTelephone()) {
-                throw new AccesRefuse('Consultation par téléphone : pas d\'appel vidéo.');
+            // Au téléphone ou à domicile, la présence ne se mesure pas : le médecin déclare l'appel ou
+            // son arrivée (FinConsultation::appelRepondu, FinConsultation::arrivee).
+            if ($rdv->sansAppelVideo()) {
+                throw new AccesRefuse($rdv->estADomicile() ? 'Consultation à domicile : pas d\'appel vidéo.' : 'Consultation par téléphone : pas d\'appel vidéo.');
             }
 
             $config = config('doc-and-i.teleconsultation');

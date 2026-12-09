@@ -1,5 +1,6 @@
 <script setup>
-// Consultations par téléphone dont le patient dit ne pas avoir été appelé.
+// Consultations par téléphone ou à domicile que le patient conteste : l'appel,
+// la venue du médecin, ou l'absence que le médecin a notée.
 // Les honoraires du médecin sont bloqués jusqu'à la décision : maintenir
 // (vérification faite auprès du médecin) ou demander le remboursement du
 // patient (validé ensuite par un second agent). Motif obligatoire.
@@ -31,14 +32,17 @@ function trancher(id) {
 <template>
     <Head title="Appels contestés" />
     <GabaritPersonnel navigation>
-        <EnTeteDePage titre="Appels contestés" sous-titre="Le patient dit ne pas avoir été appelé : les honoraires attendent votre décision." pictogramme="telephone" />
+        <EnTeteDePage titre="Appels contestés" sous-titre="Appel, venue du médecin ou absence contestés par le patient : les honoraires attendent votre décision." pictogramme="telephone" />
 
         <p v-if="contestations.length === 0" class="mt-4 text-slate-600">Aucune contestation à traiter.</p>
 
         <article v-for="c in contestations" :key="c.rendezVous" class="mt-3 carte p-4 text-sm">
             <p class="font-semibold">{{ c.patient }} · {{ c.medecin }}</p>
-            <p class="text-slate-700">Consultation du {{ c.consultation }} : appel noté par le médecin à {{ c.appelDeclareLe }}, terminée à {{ c.termineeLe }}.</p>
-            <p class="text-slate-600">Contestée le {{ c.contesteeLe }}.</p>
+            <p class="text-slate-700">{{ c.mode }} · rendez-vous du {{ c.rendezVousLe }}.</p>
+            <p class="text-slate-700">Contesté par le patient : <strong>{{ c.conteste }}</strong>.</p>
+            <p v-if="c.termineeLe" class="text-slate-700">Début noté par le médecin à {{ c.declareLe }}, fin à {{ c.termineeLe }}.</p>
+            <p v-else class="text-slate-700">Absence du patient notée par le médecin à {{ c.declareLe }}.</p>
+            <p class="text-slate-600">Contesté le {{ c.contesteeLe }}.</p>
 
             <button v-if="ouvert !== c.rendezVous" type="button" class="bouton-secondaire mt-3 w-auto" @click="ouvrir(c.rendezVous)">Traiter</button>
             <form v-else class="mt-3 space-y-2" @submit.prevent="trancher(c.rendezVous)">
