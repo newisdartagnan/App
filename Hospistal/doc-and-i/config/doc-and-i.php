@@ -94,6 +94,29 @@ return [
     ],
 
     /*
+    | Consultation du jour, non programmée (certificat pour un voyage, un
+    | visa…) : le patient demande « aujourd'hui, au plus tard dans 1, 2 ou
+    | 4 heures », en vidéo ou au téléphone ; les médecins de garde de la
+    | spécialité sont prévenus par SMS ; le premier qui accepte fixe l'heure.
+    | Même prix que le type de consultation. Valeurs à confirmer par le client.
+    */
+    'consultation_du_jour' => [
+        // Délais proposés au patient, en minutes.
+        'delais_minutes' => [60, 120, 240],
+        // Le médecin fixe un début au moins N minutes après maintenant : le
+        // temps pour le patient de payer (délai de paiement ordinaire).
+        'debut_minimum_minutes' => 20,
+        // Heures proposées au médecin, toutes les N minutes.
+        'pas_minutes' => 5,
+        // Durées de garde proposées au médecin, en heures.
+        'gardes_heures' => [1, 2, 4, 8],
+        // Demandes du jour par patient et par jour (borne les SMS envoyés aux médecins).
+        'demandes_max_par_jour' => 3,
+        // Médecins de garde prévenus par SMS pour une même demande, au plus.
+        'medecins_alertes_max' => 20,
+    ],
+
+    /*
     | Dossier médical et ordonnance (DOS-01 à DOS-04, PRE-01 à PRE-03).
     */
     'dossier' => [

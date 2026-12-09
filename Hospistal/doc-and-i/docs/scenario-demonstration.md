@@ -180,6 +180,31 @@ ferme une commune et fixe ses frais (« Visites à domicile »), et coche, sur l
 fiche d'un médecin, « Fait des visites à domicile ». Chaque changement est au
 journal.
 
+## 11. Consultation du jour (sans rendez-vous)
+
+Préparé par `demo:preparer` : la généraliste (Dr MUKENDI) est de garde pour
+12 heures, et le type « Certificat médical (voyage, visa) » est proposé (prix
+fictif).
+
+1. Patient (par exemple Jean-Paul, 0810000102) : demander une consultation
+   (motif : « certificat pour un visa »), choisir **Médecine générale**, le
+   type « Certificat médical (voyage, visa) », puis **« Aujourd'hui, au plus
+   vite »**. Choisir le téléphone ou la vidéo, et « Dans les 2 heures ».
+2. La page d'attente se met à jour seule. Dans `storage/logs/laravel.log` :
+   le SMS envoyé au médecin, sans nom ni motif.
+3. Médecin : menu **« Consultations du jour »**. La demande montre le type,
+   le mode et l'heure limite, pas le patient. Choisir une heure, puis
+   **« Accepter »**.
+4. Patient : la page d'attente mène d'elle-même au rendez-vous ; payer dans
+   les 15 minutes. Le médecin reçoit un SMS : la consultation est confirmée.
+
+**À montrer** : sans médecin de garde (« Arrêter ma garde »), le bouton du
+patient est désactivé ; si personne n'accepte avant l'heure limite, la demande
+expire et le patient, qui n'a rien payé, est prévenu par SMS.
+
+Vérification automatique dans deux navigateurs :
+`node tests/Navigateur/consultation-du-jour.mjs`.
+
 ## Ce qui ne se montre pas encore
 
 - **Reversement des honoraires** : il porte sur des jours clos (au plus tard

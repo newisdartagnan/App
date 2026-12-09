@@ -15,6 +15,9 @@ Artisan::command('inspire', function () {
 // RDV-05 : créneaux non payés à temps libérés.
 Schedule::command('rdv:expirer-attentes')->everyMinute()->withoutOverlapping();
 
+// Consultation du jour : demandes qu'aucun médecin ne peut plus accepter à temps, patient prévenu.
+Schedule::command('rdv:expirer-demandes-du-jour')->everyMinute()->withoutOverlapping();
+
 // PAY-04 : tentatives de paiement restées sans réponse de l'opérateur.
 Schedule::command('paiement:expirer-tentatives')->everyMinute()->withoutOverlapping();
 

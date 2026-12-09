@@ -28,6 +28,12 @@ class RendezVous extends Model
         return $this->mode === ModeConsultation::Telephone;
     }
 
+    /** Consultation du jour : née de l'acceptation d'une demande non programmée, hors des plages du médecin. */
+    public function estDuJour(): bool
+    {
+        return $this->demande_du_jour_id !== null;
+    }
+
     /** Visite à domicile : le médecin se déplace chez le patient, pas d'appel vidéo. */
     public function estADomicile(): bool
     {

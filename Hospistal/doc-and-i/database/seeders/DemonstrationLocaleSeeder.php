@@ -98,6 +98,23 @@ class DemonstrationLocaleSeeder extends Seeder
 
         $this->laboratoire();
         $this->visitesADomicile();
+        $this->consultationDuJour();
+    }
+
+    /**
+     * Consultation du jour : un type pour les certificats demandés le jour
+     * même (voyage, visa), à PRIX FICTIF. Le vrai type et son prix sont
+     * fixés par l'administration (écran « Spécialités et tarifs »).
+     */
+    private function consultationDuJour(): void
+    {
+        $generale = Specialite::where('slug', 'medecine-generale')->first();
+        if ($generale) {
+            TypeConsultation::firstOrCreate(
+                ['specialite_id' => $generale->id, 'nom' => 'Certificat médical (voyage, visa)'],
+                ['duree_minutes' => 15, 'prix' => 10, 'devise' => 'USD', 'actif' => true],
+            );
+        }
     }
 
     /**

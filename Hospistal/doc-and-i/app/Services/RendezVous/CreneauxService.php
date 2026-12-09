@@ -193,6 +193,51 @@ class CreneauxService
         return array_values($creneaux);
     }
 
+    /**
+     * Consultation du jour : heures de début libres chez ce médecin, de $de à
+     * $a compris, toutes les $pas minutes, SANS tenir compte de ses plages (il
+     * accepte de recevoir le patient en dehors). Une absence ou un rendez-vous
+     * occupant les retire, marge de trajet comprise autour d'une visite à
+     * domicile.
+     *
+     * @param  string|null  $ignorer  rendez-vous à ne pas compter comme occupant (sa propre reprise)
+     * @return list<CarbonImmutable>
+     */
+    public function heuresLibres(Medecin $medecin, DateTimeInterface $de, DateTimeInterface $a, int $duree, int $pas, ?string $ignorer = null): array
+    {
+        $de = self::local($de);
+        $a = self::local($a);
+        if ($a < $de || $pas < 1 || $duree < 1) {
+            return [];
+        }
+
+        $maintenant = CarbonImmutable::now(config('app.timezone'));
+        $trajet = self::trajetMinutes();
+        $finMax = $a->addMinutes($duree);
+
+        $absences = $medecin->absences()
+            ->where('debut', '<', $finMax)
+            ->where('fin', '>', $de)
+            ->get(['debut', 'fin']);
+
+        $occupes = self::occupants(RendezVous::query(), $maintenant)
+            ->where('medecin_id', $medecin->id)
+            ->where('debut', '<', $finMax->addMinutes($trajet))
+            ->where('fin', '>', $de->subMinutes($trajet))
+            ->when($ignorer, fn (Builder $q) => $q->whereKeyNot($ignorer))
+            ->get(['debut', 'fin', 'mode']);
+
+        $heures = [];
+        for ($debut = $de; $debut <= $a; $debut = $debut->addMinutes($pas)) {
+            $fin = $debut->addMinutes($duree);
+            if (! $this->touche($absences, $debut, $fin) && ! $this->toucheAvecTrajet($occupes, $debut, $fin, false, $trajet)) {
+                $heures[] = $debut;
+            }
+        }
+
+        return $heures;
+    }
+
     /** Temps de trajet gardé libre autour d'une visite à domicile, en minutes. */
     public static function trajetMinutes(): int
     {

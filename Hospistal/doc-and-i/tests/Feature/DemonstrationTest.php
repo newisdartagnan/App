@@ -10,6 +10,7 @@ use App\Models\CertificatMedical;
 use App\Models\Ordonnance;
 use App\Models\Remboursement;
 use App\Models\ResumeConsultation;
+use App\Models\TypeConsultation;
 use App\Models\User;
 use App\Models\ZoneDomicile;
 use App\Services\Dossier\CertificatService;
@@ -70,5 +71,8 @@ class DemonstrationTest extends TestCase
         $this->assertTrue($medecin->medecin->visites_domicile);
         $this->assertFalse(User::where('email', 'pediatre.demo@doc-and-i.local')->sole()->medecin->visites_domicile);
         $this->assertSame(['Gombe', 'Lemba', 'Limete'], ZoneDomicile::desservies('USD')->pluck('commune')->all());
+        // Consultation du jour : la généraliste est de garde, un type « certificat » est proposé.
+        $this->assertTrue($medecin->medecin->fresh()->estDeGarde());
+        $this->assertSame(1, TypeConsultation::where('nom', 'Certificat médical (voyage, visa)')->where('actif', true)->whereNotNull('prix')->count());
     }
 }

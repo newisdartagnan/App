@@ -12,8 +12,9 @@
 | UUID : un identifiant mal formé donne 404, jamais une erreur de base.
 */
 
-use App\Http\Controllers\RendezVous\DemandeController;
 use App\Http\Controllers\RendezVous\ConfirmationAppelController;
+use App\Http\Controllers\RendezVous\ConsultationDuJourController;
+use App\Http\Controllers\RendezVous\DemandeController;
 use App\Http\Controllers\RendezVous\MesRendezVousController;
 use App\Http\Controllers\RendezVous\PieceJointeController;
 use App\Http\Controllers\RendezVous\ReservationController;
@@ -32,6 +33,17 @@ Route::name('rdv.')->group(function () {
         Route::get('/creneaux', [ReservationController::class, 'creneaux'])->name('creneaux');
         Route::post('/reservation', [ReservationController::class, 'reserver'])
             ->middleware('throttle:20,1')->name('reserver');
+        // Consultation du jour, non programmée : demande aux médecins de garde.
+        Route::get('/du-jour', [ConsultationDuJourController::class, 'formulaire'])->name('du-jour');
+        Route::post('/du-jour', [ConsultationDuJourController::class, 'envoyer'])
+            ->middleware('throttle:10,1,du-jour-envoi')->name('du-jour.envoyer');
+    });
+
+    // Consultation du jour : attente de la réponse d'un médecin, annulation.
+    Route::prefix('/consultation/du-jour/{demandeDuJour}')->whereUuid('demandeDuJour')->name('du-jour.')->group(function () {
+        Route::get('/', [ConsultationDuJourController::class, 'voir'])->name('voir');
+        Route::post('/annulation', [ConsultationDuJourController::class, 'annuler'])
+            ->middleware('throttle:10,1,du-jour-annulation')->name('annuler');
     });
 
     Route::get('/consultation/pieces-jointes/{piece}', PieceJointeController::class)

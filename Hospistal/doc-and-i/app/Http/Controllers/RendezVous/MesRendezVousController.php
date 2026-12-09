@@ -6,6 +6,7 @@ use App\Enums\StatutRendezVous;
 use App\Http\Controllers\Controller;
 use App\Models\CertificatMedical;
 use App\Models\DemandeConsultation;
+use App\Models\DemandeDuJour;
 use App\Models\Ordonnance;
 use App\Models\Paiement;
 use App\Models\RendezVous;
@@ -13,6 +14,7 @@ use App\Services\Dossier\DocumentCertificat;
 use App\Services\Dossier\ResumeService;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\RendezVous\Affichage;
+use App\Services\RendezVous\ConsultationDuJourService;
 use App\Services\RendezVous\CreneauxService;
 use App\Services\RendezVous\DemandeConsultationService;
 use App\Services\RendezVous\ReservationRefusee;
@@ -31,11 +33,12 @@ class MesRendezVousController extends Controller
 {
     use ControleDuPatient;
 
-    public function index(Request $request, ReservationService $service): Response
+    public function index(Request $request, ReservationService $service, ConsultationDuJourService $duJour): Response
     {
         $patient = $request->user();
         // Les attentes échues apparaissent tout de suite comme expirées, sans attendre la tâche planifiée.
         $service->expirerAttentesEchues(null, $patient->id);
+        $duJour->expirerEchues($patient->id);
 
         $rendezVous = RendezVous::where('patient_id', $patient->id)
             ->with(['medecin.user', 'typeConsultation'])
@@ -54,6 +57,18 @@ class MesRendezVousController extends Controller
                     'id' => $d->id,
                     'motif' => $d->motif,
                     'creee' => Affichage::jour($d->created_at),
+                ]),
+            // Consultation du jour en attente de la réponse d'un médecin de garde.
+            'demandesDuJour' => DemandeDuJour::where('patient_id', $patient->id)
+                ->where('statut', DemandeDuJour::EN_ATTENTE)
+                ->with('typeConsultation')
+                ->latest()
+                ->get()
+                ->map(fn (DemandeDuJour $d) => [
+                    'id' => $d->id,
+                    'au_plus_tard' => Affichage::heure($d->au_plus_tard),
+                    'mode_libelle' => $d->mode->libelle(),
+                    'type' => $d->typeConsultation->nom,
                 ]),
         ]);
     }

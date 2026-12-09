@@ -9,6 +9,7 @@ use App\Enums\StatutPaiement;
 use App\Enums\StatutRendezVous;
 use App\Models\Consultation;
 use App\Models\DemandeConsultation;
+use App\Models\DemandeDuJour;
 use App\Models\Medecin;
 use App\Models\Paiement;
 use App\Models\RendezVous;
@@ -64,7 +65,8 @@ class ReservationService
      *
      * - en attente, dans le délai : confirmé ;
      * - en attente échue, ou expiré : repris si le créneau est encore libre,
-     *   la demande toujours ouverte et l'heure encore réservable ; sinon
+     *   la demande toujours ouverte et l'heure encore réservable (consultation
+     *   du jour : heure encore libre et pas encore commencée) ; sinon
      *   IMPOSSIBLE (le paiement sera remboursé) ;
      * - déjà confirmé : DEJA_CONFIRME ; annulé ou autre : IMPOSSIBLE.
      *
@@ -103,7 +105,7 @@ class ReservationService
 
             if ($demande->statut !== 'ouverte'
                 || ! $medecin->estReservable()
-                || ! $this->creneaux->estPropose($medecin, $type, $rdv->debut, $rdv->id, $rdv->estADomicile())) {
+                || ! $this->encoreReservable($rdv, $medecin, $type)) {
                 return self::IMPOSSIBLE;
             }
 
@@ -114,6 +116,23 @@ class ReservationService
 
             return self::REPRIS;
         });
+    }
+
+    /**
+     * Reprise après paiement tardif : l'heure du rendez-vous est-elle encore
+     * libre et réservable ? Un rendez-vous ordinaire doit retomber sur un
+     * créneau proposé ; une consultation du jour (hors des plages du médecin)
+     * doit seulement ne pas avoir commencé et ne toucher ni rendez-vous ni
+     * absence.
+     */
+    private function encoreReservable(RendezVous $rdv, Medecin $medecin, TypeConsultation $type): bool
+    {
+        if (! $rdv->estDuJour()) {
+            return $this->creneaux->estPropose($medecin, $type, $rdv->debut, $rdv->id, $rdv->estADomicile());
+        }
+
+        return $rdv->debut > CarbonImmutable::now()
+            && $this->creneaux->heuresLibres($medecin, $rdv->debut, $rdv->debut, (int) $type->duree_minutes, 1, $rdv->id) !== [];
     }
 
     /** Verrou de l'agenda du médecin, pour l'ordre des verrous des autres lots (médecin, puis lignes). */
@@ -142,6 +161,12 @@ class ReservationService
 
             $demande = DemandeConsultation::whereKey($demande->id)->lockForUpdate()->firstOrFail();
             $this->verifierDemandeOuverte($demande);
+
+            // Consultation du jour en attente d'un médecin : une chose à la fois
+            // (son acceptation créerait une seconde attente de paiement).
+            if (DemandeDuJour::where('patient_id', $demande->patient_id)->where('statut', DemandeDuJour::EN_ATTENTE)->exists()) {
+                throw new ReservationRefusee('Vous avez une demande de consultation du jour en cours : attendez la réponse d\'un médecin, ou annulez-la avant de réserver un créneau.');
+            }
 
             $medecin = Medecin::findOrFail($medecin->id);
             $type = TypeConsultation::findOrFail($type->id);
@@ -572,6 +597,7 @@ class ReservationService
             'ouverte' => null,
             'orientee_urgence' => throw new ReservationRefusee('Vos réponses signalent une urgence : rendez-vous tout de suite dans un service d\'urgence.'),
             'reservee' => throw new ReservationRefusee('Cette demande a déjà un rendez-vous. Retrouvez-le dans « Mes rendez-vous ».'),
+            'en_attente_medecin' => throw new ReservationRefusee('Cette demande attend un médecin pour aujourd\'hui. Annulez-la pour choisir un créneau.'),
             default => throw new ReservationRefusee('Cette demande est close. Faites une nouvelle demande.'),
         };
     }

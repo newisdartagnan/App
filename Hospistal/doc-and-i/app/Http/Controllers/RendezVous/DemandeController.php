@@ -127,6 +127,8 @@ class DemandeController extends Controller
                         'reservable' => $t->prix !== null,
                     ])->values(),
                     'nombre_medecins' => $medecins->where('specialite_id', $s->id)->count(),
+                    // Consultation du jour : médecins de garde maintenant (prévenus par SMS).
+                    'de_garde' => $medecins->where('specialite_id', $s->id)->filter(fn (Medecin $m) => $m->estDeGarde())->count(),
                 ]),
             'medecins' => $medecins
                 ->sortBy(fn (Medecin $m) => mb_strtolower((string) $m->user?->nom))

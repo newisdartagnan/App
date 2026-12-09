@@ -25,6 +25,7 @@ const menus = {
         { groupe: 'Consultations', liens: [
             { href: '/personnel/medecin', libelle: 'Accueil', picto: 'accueil' },
             { href: '/personnel/medecin/agenda', libelle: 'Agenda', picto: 'calendrier' },
+            { href: '/personnel/medecin/consultations-du-jour', libelle: 'Consultations du jour', picto: 'horloge' },
             { href: '/personnel/medecin/resultats', libelle: 'Résultats à valider', picto: 'coche' },
             { href: '/personnel/medecin/alertes', libelle: 'Alertes', picto: 'alerte' },
         ] },

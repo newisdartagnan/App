@@ -3,13 +3,23 @@ import { Head, Link } from '@inertiajs/vue3';
 import Gabarit from '../../Composants/Gabarit.vue';
 import EnTeteDePage from '../../Composants/Ui/EnTeteDePage.vue';
 
-defineProps({ aVenir: Array, passes: Array, demandesOuvertes: Array });
+defineProps({ aVenir: Array, passes: Array, demandesOuvertes: Array, demandesDuJour: { type: Array, default: () => [] } });
 </script>
 
 <template>
     <Head title="Mes rendez-vous" />
     <Gabarit>
         <EnTeteDePage titre="Mes rendez-vous" pictogramme="calendrier" />
+
+        <template v-if="demandesDuJour.length">
+            <h2 class="mt-6 font-semibold">Consultation aujourd'hui</h2>
+            <Link v-for="d in demandesDuJour" :key="d.id" :href="`/consultation/du-jour/${d.id}`"
+                  class="mt-2 block carte border-l-4 border-l-amber-500 p-4">
+                <span class="block font-semibold">Nous cherchons un médecin…</span>
+                <span class="block text-sm text-slate-700">{{ d.type }} · {{ d.mode_libelle }}</span>
+                <span class="block text-sm text-amber-800">Au plus tard à {{ d.au_plus_tard }}</span>
+            </Link>
+        </template>
 
         <h2 class="mt-6 font-semibold">À venir</h2>
         <p v-if="aVenir.length === 0" class="mt-2 text-slate-600">Aucun rendez-vous à venir.</p>
