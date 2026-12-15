@@ -602,9 +602,9 @@ window.DEMO = {
         <p class="sous">Posez le bon à plat, bien éclairé, cadré en entier. Un PDF est aussi accepté.</p>
         <div class="actions">
           <label class="btn large" style="margin:0">📷 Prendre une photo
-            <input id="cam" class="cache" type="file" accept="image/*" capture="environment"></label>
+            <input id="cam" class="cache" type="file" accept="image\u002F*" capture="environment"></label>
           <label class="btn second large" style="margin:0">🖼️ Choisir une image ou un PDF
-            <input id="fic" class="cache" type="file" accept="image/*,application/pdf"></label>
+            <input id="fic" class="cache" type="file" accept="image\u002F*,application/pdf"></label>
         </div>
         <div id="apercu"></div>
       </section>
@@ -818,7 +818,7 @@ window.DEMO = {
       <form id="f-conf" class="carte">
         <h2>Connexion au classeur</h2>
         ${GAS ? '' : `<label for="c-url">Adresse de l’API (se termine par /exec)</label>
-        <input id="c-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(conf.url)}">`}
+        <input id="c-url" type="url" inputmode="url" autocomplete="off" placeholder="https:\u002F\u002Fscript.google.com/macros/s/…/exec" value="${esc(conf.url)}">`}
         <label for="c-code">Code d’accès</label>
         <input id="c-code" type="password" autocomplete="current-password" value="${esc(conf.code)}">
         <div class="actions"><button class="btn large" type="submit">Se connecter</button></div>
@@ -847,7 +847,7 @@ window.DEMO = {
       const res = $vue.querySelector('#c-res');
       const url = GAS ? '' : $vue.querySelector('#c-url').value.trim();
       const code = $vue.querySelector('#c-code').value.trim();
-      if (!GAS && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { res.innerHTML = '<div class="alerte erreur">L’adresse doit commencer par https://script.google.com/</div>'; return; }
+      if (!GAS && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { res.innerHTML = '<div class="alerte erreur">L’adresse doit commencer par https:\u002F\u002Fscript.google.com/</div>'; return; }
       const ancien = Object.assign({}, conf);
       Object.assign(conf, { url, code, demo: false });
       res.innerHTML = '<div class="chargement"><span class="rouage"></span></div>';
