@@ -3,17 +3,22 @@
 Liste de ce qui ne peut être fait que par vous (comptes, clés, autorisations).
 Cochez au fur et à mesure.
 
-## 1. GitHub – publier l'application (une fois)
+## 0. Version à essayer : application privée dans Claude (recommandé)
 
-- [x] Fusionner la branche `claude/suivi-depenses` dans `main` (fait le 15/12/2026).
-- [ ] *Settings* du dépôt `newisdartagnan/app` > *Pages* > *Source* :
-      **GitHub Actions**.
-- [ ] Onglet *Actions* > « Dépenses — publication de l'application » >
-      *Run workflow*. L'application est ensuite à
-      `https://newisdartagnan.github.io/app/`.
+L'application « Dépenses – Bons de commande » est une page privée dans Claude
+(visible de vous seul). Elle lit et écrit directement dans le classeur Google
+ci-dessous grâce à vos connecteurs Google Sheets et Google Drive, et lit les
+photos des bons avec Claude : pas de script Apps Script, pas de clé d'IA, pas de
+publication. Les étapes 3 à 6 ne concernent que la version web autonome.
 
-Le dépôt étant public, le code de l'application est visible de tous. Il ne
-contient ni donnée ni secret : les bons restent dans votre Google Drive.
+- [ ] L'ouvrir et autoriser Google Sheets, Google Drive et la lecture d'images
+      quand Claude le demande.
+- [ ] Saisir le budget du trimestre (Réglages).
+- [ ] Sur ordinateur : Réglages > Installer (application Claude pour ordinateur).
+
+## 1. Publication GitHub Pages : abandonnée
+
+La publication automatique a été retirée (15/12/2026) : l'application reste privée.
 
 ## 2. Google Sheets – le classeur (fait)
 
