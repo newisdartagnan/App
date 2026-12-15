@@ -36,8 +36,12 @@ function classeur_() {
 
 // Colonnes de la feuille Bons (1 = A)
 const C = { NUM: 1, DATE: 2, FOURN: 3, MONTANT: 4, STATUT: 5, DATE_VAL: 6, LIGNE_BUDG: 7,
-            DEMANDEUR: 8, SERVICE: 9, OBJET: 10, REMARQUES: 11, PHOTO: 12, SAISI_LE: 13, DOC_NUM: 14 };
-const NB_COL_BONS = 14;
+            DEMANDEUR: 8, SERVICE: 9, OBJET: 10, REMARQUES: 11, PHOTO: 12, SAISI_LE: 13, DOC_NUM: 14, MONTANT_EUR: 15 };
+const NB_COL_BONS = 15;
+// Taux saisi par le DAF en haut de la feuille Bons (1 EUR = ? USD). Les bons en euros ont en colonne D
+// la formule « montant en EUR × taux » : changer le taux met à jour tous les montants en USD.
+const CELLULE_TAUX_EUR = 'E1';   // les formules écrites par enregistrerBon_ utilisent $E$1
+const NB_COL_LIGNES = 10;   // J : prix unitaire en EUR (si le bon est en euros)
 
 /* ───────────────────────── Menu du classeur ───────────────────────── */
 
@@ -74,8 +78,16 @@ function preparerClasseur() {
 
   // Colonnes supplémentaires
   if (bons.getMaxColumns() < NB_COL_BONS) bons.insertColumnsAfter(bons.getMaxColumns(), NB_COL_BONS - bons.getMaxColumns());
-  bons.getRange(LIGNE_ENTETE_BONS, C.PHOTO, 1, 3).setValues([['Photo du bon', 'Saisi le', 'N° sur le document']])
+  bons.getRange(LIGNE_ENTETE_BONS, C.PHOTO, 1, 4).setValues([['Photo du bon', 'Saisi le', 'N° sur le document', 'Montant en EUR']])
     .setFontWeight('bold');
+  if (lignes.getMaxColumns() < NB_COL_LIGNES) lignes.insertColumnsAfter(lignes.getMaxColumns(), NB_COL_LIGNES - lignes.getMaxColumns());
+  lignes.getRange(1, NB_COL_LIGNES).setValue('Prix unitaire en EUR').setFontWeight('bold');
+
+  // Taux de conversion EUR → USD, saisi par le DAF (la valeur existante est conservée)
+  bons.getRange('D1').setValue('Taux : 1 EUR = ? USD').setFontWeight('bold');
+  bons.getRange(CELLULE_TAUX_EUR).setBackground('#fff3a0').setFontWeight('bold').setNumberFormat('0.0000');
+  bons.getRange('F1').setFormula(F('=IF(AND(E1="",COUNT(O6:O)>0),"⚠ Saisir le taux en E1 : les montants en euros valent 0 tant qu\'il est vide","")'))
+    .setFontColor('#c01a1a').setFontWeight('bold');
 
   // Totaux en haut, sans plage figée à 1 048 576 lignes
   bons.getRange('B2').setFormula(F('=SUM(D6:D)-SUMIFS(D6:D,E6:E,"Annulé")-SUMIFS(D6:D,E6:E,"En attente")'));
@@ -246,7 +258,8 @@ function lireDonnees_() {
         remarques: String(r[C.REMARQUES - 1] || ''),
         photo: idPhoto_(r[C.PHOTO - 1]),
         saisi_le: dateIso_(r[C.SAISI_LE - 1], tz, true),
-        numero_document: String(r[C.DOC_NUM - 1] || '')
+        numero_document: String(r[C.DOC_NUM - 1] || ''),
+        montant_eur: Number(r[C.MONTANT_EUR - 1]) || null
       });
     });
   }
@@ -260,7 +273,9 @@ function lireDonnees_() {
         reference: String(r[6] || ''), conditionnement: String(r[7] || ''), stock: r[8] === '' ? '' : String(r[8]) });
     });
   }
+  const taux = sh.getRange(CELLULE_TAUX_EUR).getValue();
   return { budget: typeof budget === 'number' ? budget : null, bons: bons, lignes: lignes, statuts: STATUTS,
+           taux_eur: typeof taux === 'number' && taux > 0 ? taux : null,
            maj: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss"),
            classeur: { nom: ss.getName(), url: ss.getUrl(),
                        xlsx: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx' } };
@@ -295,7 +310,8 @@ function enregistrerBon_(req) {
   const lignes = Array.isArray(req.lignes) ? req.lignes : [];
   if (!b.fournisseur) throw new Error('Le fournisseur est obligatoire.');
   const montant = Number(b.montant);
-  if (!(montant > 0)) throw new Error('Le montant doit être un nombre positif.');
+  const montantEur = b.devise === 'EUR' ? num_(b.montant_origine, 0) : 0;
+  if (!(montant > 0) && !(montantEur > 0)) throw new Error('Le montant doit être un nombre positif.');
   const statut = STATUTS.indexOf(b.statut) >= 0 ? b.statut : 'En attente';
 
   const lock = LockService.getScriptLock();
@@ -329,9 +345,13 @@ function enregistrerBon_(req) {
 
     const d = parseDate_(b.date);
     const dv = parseDate_(b.date_validation);
-    const ligne = [numero, d || '', b.fournisseur, montant, statut, dv || '', String(b.ligne_budgetaire || ''),
-      b.demandeur || '', b.service || '', b.objet || '', b.remarques || '', lienPhoto, new Date(), b.numero_document || ''];
+    const ligne = [numero, d || '', b.fournisseur,
+      montantEur > 0 ? '=O' + ligneLibre + '*$E$1' : montant,
+      statut, dv || '', String(b.ligne_budgetaire || ''),
+      b.demandeur || '', b.service || '', b.objet || '', b.remarques || '', lienPhoto, new Date(), b.numero_document || '',
+      montantEur > 0 ? montantEur : ''];
     if (sh.getMaxRows() < ligneLibre) sh.insertRowsAfter(sh.getMaxRows(), 10);
+    if (sh.getMaxColumns() < NB_COL_BONS) sh.insertColumnsAfter(sh.getMaxColumns(), NB_COL_BONS - sh.getMaxColumns());
     sh.getRange(ligneLibre, 1, 1, NB_COL_BONS).setValues([ligne]);
 
     // Lignes de détail (le prix total reste une formule)
@@ -341,10 +361,13 @@ function enregistrerBon_(req) {
       if (lg.getMaxRows() < debut + valides.length) lg.insertRowsAfter(lg.getMaxRows(), valides.length + 10);
       const rows = valides.map((l, i) => {
         const r = debut + i;
-        return [numero, String(l.designation).trim(), num_(l.qte, 1), num_(l.prix_unitaire, 0), '=C' + r + '*D' + r,
-          l.fournisseur || b.fournisseur, l.reference || '', l.conditionnement || '', ''];
+        const puEur = montantEur > 0 ? num_(l.prix_unitaire_origine, 0) : 0;
+        return [numero, String(l.designation).trim(), num_(l.qte, 1),
+          montantEur > 0 ? '=J' + r + '*Bons!$E$1' : num_(l.prix_unitaire, 0), '=C' + r + '*D' + r,
+          l.fournisseur || b.fournisseur, l.reference || '', l.conditionnement || '', '', montantEur > 0 ? puEur : ''];
       });
-      lg.getRange(debut, 1, rows.length, 9).setValues(rows);
+      if (lg.getMaxColumns() < NB_COL_LIGNES) lg.insertColumnsAfter(lg.getMaxColumns(), NB_COL_LIGNES - lg.getMaxColumns());
+      lg.getRange(debut, 1, rows.length, NB_COL_LIGNES).setValues(rows);
     }
     SpreadsheetApp.flush();
     return { numero: numero, ligne: ligneLibre, photo: idPhoto_(lienPhoto), nb_lignes: valides.length };

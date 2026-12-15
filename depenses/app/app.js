@@ -102,7 +102,7 @@
   async function lireServeur() {
     try {
       const j = await api('lire');
-      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj, classeur: j.classeur || null };
+      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj, classeur: j.classeur || null, taux_eur: j.taux_eur || null };
       if (!conf.demo) ecrireJSON(CLE_CACHE, donnees);
       charger._t = Date.now();
       horsLigne = false;
@@ -316,6 +316,7 @@
           <h2 style="margin:4px 0">${esc(b.fournisseur)}</h2></div>${badge(b.statut)}
         </div>
         <div class="hero"><span class="valeur">${usd(b.montant)}</span></div>
+        ${b.montant_eur ? `<p class="sous">Bon en euros : ${fmt.format(b.montant_eur)} €, converti avec le taux du classeur (case E1).</p>` : ''}
         <dl class="infos">
           <dt>Date du bon</dt><dd>${dateFr(b.date)}</dd>
           <dt>Validation</dt><dd>${dateFr(b.date_validation)}</dd>
@@ -438,6 +439,8 @@
     $titre.textContent = 'Vérifier le bon';
     const d = donnees || await charger().catch(() => null);
     const b = brouillon.bon;
+    const tauxEur = (d && d.taux_eur) || null;   // case E1 de la feuille Bons : 1 EUR = ? USD
+    const tauxManuel = () => b.devise !== 'USD' && b.devise !== 'EUR';
     const listes = cle => [...new Set(((d && d.bons) || []).map(x => x[cle]).filter(Boolean))].sort();
     const options = (id, cle) => `<datalist id="${id}">${listes(cle).map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
     const l = brouillon.lecture;
@@ -453,9 +456,14 @@
           <div><label for="f-devise">Devise</label><select id="f-devise" name="devise">${['USD', 'CDF', 'EUR'].map(x => `<option ${x === b.devise ? 'selected' : ''}>${x}</option>`).join('')}${['USD', 'CDF', 'EUR'].includes(b.devise) ? '' : `<option selected>${esc(b.devise)}</option>`}</select></div>
         </div>
         <div id="zone-taux" ${b.devise === 'USD' ? 'hidden' : ''}>
-          <label for="f-taux">Taux : 1 USD = ? <span id="lib-devise">${esc(b.devise)}</span></label>
-          <input id="f-taux" name="taux" inputmode="decimal" value="${esc(b.taux)}" placeholder="ex. 2850">
-          <p class="sous">Le classeur est en USD : les montants seront convertis avec ce taux, et le montant d’origine noté en remarque.</p>
+          <div id="info-eur" class="alerte ${tauxEur ? 'ok' : ''}" ${b.devise === 'EUR' ? '' : 'hidden'}>${tauxEur
+            ? `Conversion automatique avec le taux du classeur : <b>1 € = ${fmt.format(tauxEur)} $</b> (case E1 de la feuille Bons). Le montant en euros est gardé dans la colonne « Montant en EUR ».`
+            : `Le taux EUR → USD n’est pas encore saisi dans le classeur (case E1 de la feuille Bons). Le bon peut être enregistré : son montant en USD s’affichera dès que le taux sera saisi.`}</div>
+          <div id="saisie-taux" ${b.devise === 'EUR' ? 'hidden' : ''}>
+            <label for="f-taux">Taux : 1 USD = ? <span id="lib-devise">${esc(b.devise)}</span></label>
+            <input id="f-taux" name="taux" inputmode="decimal" value="${esc(b.taux)}" placeholder="ex. 2850">
+            <p class="sous">Le classeur est en USD : les montants seront convertis avec ce taux, et le montant d’origine noté en remarque.</p>
+          </div>
         </div>
         <div class="deux">
           <div><label for="f-date">Date du bon</label><input id="f-date" name="date" type="date" value="${esc(b.date)}"></div>
@@ -505,7 +513,7 @@
       if (b.lignes.length && Math.abs(somme - mt) > 0.01) msgs.push(`Somme des articles : <b>${fmt.format(somme)} ${esc(b.devise)}</b>, montant du bon : <b>${fmt.format(mt)} ${esc(b.devise)}</b>. Écart : ${fmt.format(mt - somme)}.`);
       const doublons = ((d && d.bons) || []).filter(x => x.fournisseur.toLowerCase() === String(b.fournisseur).trim().toLowerCase() && Math.abs(x.montant - montantUSD()) < 0.01);
       if (doublons.length) msgs.push(`Possible doublon : ${doublons.map(x => esc(x.numero) + ' du ' + dateFr(x.date)).join(', ')} (même fournisseur, même montant).`);
-      if (b.devise !== 'USD' && !(nombre(b.taux) > 0)) msgs.push('Indiquez le taux de change pour convertir en USD.');
+      if (tauxManuel() && !(nombre(b.taux) > 0)) msgs.push('Indiquez le taux de change pour convertir en USD.');
       $vue.querySelector('#controle').innerHTML = msgs.map(m => `<div class="alerte">${m}</div>`).join('') ||
         (b.lignes.length ? '<div class="alerte ok">La somme des articles correspond au montant du bon.</div>' : '');
     };
@@ -514,13 +522,20 @@
       ['fournisseur', 'montant', 'devise', 'taux', 'date', 'statut', 'ligne_budgetaire', 'date_validation', 'demandeur', 'service', 'objet', 'numero_document', 'remarques']
         .forEach(k => { b[k] = (fd.get(k) || '').toString(); });
     }
-    function montantUSD() { const m = nombre(b.montant); return b.devise === 'USD' ? m : (nombre(b.taux) > 0 ? m / nombre(b.taux) : NaN); }
+    function montantUSD() {
+      const m = nombre(b.montant);
+      if (b.devise === 'USD') return m;
+      if (b.devise === 'EUR') return tauxEur ? m * tauxEur : NaN;
+      return nombre(b.taux) > 0 ? m / nombre(b.taux) : NaN;
+    }
 
     tbody.oninput = e => { const t = e.target; if (t.dataset.i != null) { b.lignes[t.dataset.i][t.dataset.k] = t.value; controler(); } };
     tbody.onclick = e => { const i = e.target.dataset.suppr; if (i != null) { e.preventDefault(); b.lignes.splice(Number(i), 1); dessinerLignes(); } };
     form.oninput = () => {
       controler();
       $vue.querySelector('#zone-taux').hidden = b.devise === 'USD';
+      $vue.querySelector('#info-eur').hidden = b.devise !== 'EUR';
+      $vue.querySelector('#saisie-taux').hidden = b.devise === 'EUR';
       $vue.querySelector('#lib-devise').textContent = b.devise;
     };
     $vue.querySelector('#ajout-ligne').onclick = () => { b.lignes.push({ designation: '', qte: 1, prix_unitaire: '', reference: '', conditionnement: '' }); dessinerLignes(); tbody.querySelector('tr:last-child input').focus(); };
@@ -529,17 +544,21 @@
       lireForm();
       if (!b.fournisseur.trim()) return toast('Le fournisseur est obligatoire.');
       if (!(nombre(b.montant) > 0)) return toast('Le montant doit être un nombre positif.');
-      if (b.devise !== 'USD' && !(nombre(b.taux) > 0)) return toast('Indiquez le taux de change.');
-      const taux = b.devise === 'USD' ? 1 : nombre(b.taux);
+      if (tauxManuel() && !(nombre(b.taux) > 0)) return toast('Indiquez le taux de change.');
+      const eur = b.devise === 'EUR';
+      // Euros : le classeur convertit lui-même avec sa case E1 ; ici, seulement une valeur indicative.
+      const enUSD = n => eur ? (tauxEur ? n * tauxEur : 0) : (b.devise === 'USD' ? n : n / nombre(b.taux));
       const arrondi = n => Math.round(n * 100) / 100;
-      const remarques = [b.remarques, b.devise !== 'USD' ? `Montant d’origine : ${fmt.format(nombre(b.montant))} ${b.devise} (taux ${fmt.format(taux)})` : ''].filter(Boolean).join(' · ');
+      const remarques = [b.remarques, tauxManuel() ? `Montant d’origine : ${fmt.format(nombre(b.montant))} ${b.devise} (taux ${fmt.format(nombre(b.taux))})` : ''].filter(Boolean).join(' · ');
       const bouton = $vue.querySelector('#enregistrer');
       bouton.disabled = true; bouton.textContent = 'Enregistrement…';
       try {
         const r = await api('enregistrer', {
-          bon: Object.assign({}, b, { montant: arrondi(nombre(b.montant) / taux), remarques, lignes: undefined, devise: undefined, taux: undefined }),
+          bon: Object.assign({}, b, { montant: arrondi(enUSD(nombre(b.montant))), remarques, lignes: undefined, taux: undefined,
+            devise: eur ? 'EUR' : undefined, montant_origine: eur ? nombre(b.montant) : undefined }),
           lignes: b.lignes.filter(x => String(x.designation).trim()).map(x => ({ designation: x.designation, qte: nombre(x.qte) || 1,
-            prix_unitaire: arrondi(nombre(x.prix_unitaire) / taux), reference: x.reference || '', conditionnement: x.conditionnement || '' })),
+            prix_unitaire: arrondi(enUSD(nombre(x.prix_unitaire))), prix_unitaire_origine: eur ? nombre(x.prix_unitaire) : undefined,
+            reference: x.reference || '', conditionnement: x.conditionnement || '' })),
           photo: brouillon.photo ? { data: brouillon.photo.data, mime: brouillon.photo.mime } : null
         });
         brouillon = null;
