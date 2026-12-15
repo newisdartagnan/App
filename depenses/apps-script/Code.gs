@@ -15,7 +15,7 @@
  *   ANTHROPIC_API_KEY clé Claude (console.anthropic.com)          – si IA = claude
  *   GEMINI_API_KEY    clé Gemini (aistudio.google.com, gratuite)  – si IA = gemini
  *   CLAUDE_MODELE     facultatif, par défaut claude-opus-5-5
- *   GEMINI_MODELE     facultatif, par défaut gemini-2.5-flash
+ *   GEMINI_MODELE     facultatif, par défaut gemini-3.5-flash-lite
  */
 
 const FEUILLE_BONS = 'Bons';
@@ -477,11 +477,27 @@ function extraireClaude_(base64, mime) {
   return JSON.parse(texte);
 }
 
+const GEMINI_MODELE_DEFAUT = 'gemini-3.5-flash-lite';
+
 function extraireGemini_(base64, mime) {
   const p = PropertiesService.getScriptProperties();
   const cle = p.getProperty('GEMINI_API_KEY');
   if (!cle) throw new Error('Aucune clé IA : ajoutez ANTHROPIC_API_KEY ou GEMINI_API_KEY dans les propriétés du script.');
-  const modele = p.getProperty('GEMINI_MODELE') || 'gemini-2.5-flash';
+  const modele = p.getProperty('GEMINI_MODELE') || GEMINI_MODELE_DEFAUT;
+  try {
+    return appelGemini_(cle, modele, base64, mime);
+  } catch (e) {
+    // Google retire régulièrement d'anciens modèles et indique le remplaçant dans son message d'erreur :
+    // on réessaie une fois avec ce modèle et on le mémorise pour les fois suivantes.
+    const m = String(e.message).match(/use models\/([\w.\-]+)/i);
+    if (!m || m[1] === modele) throw e;
+    const resultat = appelGemini_(cle, m[1], base64, mime);
+    p.setProperty('GEMINI_MODELE', m[1]);
+    return resultat;
+  }
+}
+
+function appelGemini_(cle, modele, base64, mime) {
   const corps = {
     contents: [{ role: 'user', parts: [
       { inline_data: { mime_type: mime, data: base64 } },
@@ -496,7 +512,7 @@ function extraireGemini_(base64, mime) {
   const code = r.getResponseCode();
   const rep = JSON.parse(r.getContentText() || '{}');
   if (code !== 200) throw new Error('Gemini a répondu ' + code + ' : ' + ((rep.error && rep.error.message) || '').slice(0, 300));
-  const parts = (((rep.candidates || [])[0] || {}).content || {}).parts || [];
+  const parts = ((((rep.candidates || [])[0] || {}).content || {}).parts || []).filter(x => !x.thought);
   const texte = parts.map(x => x.text || '').join('').replace(/^```(json)?|```$/g, '').trim();
   return JSON.parse(texte);
 }
