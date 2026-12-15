@@ -3,6 +3,11 @@
 Liste de ce qui ne peut être fait que par vous (comptes, clés, autorisations).
 Cochez au fur et à mesure.
 
+> **En cours : passage des données dans le Drive du directeur financier.**
+> Suivre [MIGRATION_DRIVE_DAF.md](MIGRATION_DRIVE_DAF.md). Ce guide remplace
+> l'étape 3 ci-dessous : nouveau projet Apps Script indépendant, application
+> qui agit avec le compte de chaque utilisateur.
+
 ## 0. Votre version : application privée dans Claude
 
 L'application « Dépenses – Bons de commande » est une page privée dans Claude

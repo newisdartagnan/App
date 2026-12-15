@@ -360,7 +360,7 @@ window.DEMO = {
   async function lireServeur() {
     try {
       const j = await api('lire');
-      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj, classeur: j.classeur || null, taux_eur: j.taux_eur || null, taux_fc: j.taux_fc || null };
+      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj, classeur: j.classeur || null, taux_eur: j.taux_eur || null, taux_fc: j.taux_fc || null, compte: j.compte || '' };
       if (!conf.demo) ecrireJSON(CLE_CACHE, donnees);
       charger._t = Date.now();
       horsLigne = false;
@@ -900,6 +900,7 @@ window.DEMO = {
       ${!conf.demo && donnees && donnees.classeur ? `<section class="carte">
         <h2>Le classeur</h2>
         <p class="sous">Toutes les données de l’application sont dans le classeur « ${esc(donnees.classeur.nom)} » (feuilles Bons, Lignes et Synthèse).</p>
+        ${donnees.compte && donnees.compte !== 'utilisé' ? `<p class="sous">Vous êtes connecté avec le compte Google <b>${esc(donnees.compte)}</b> : les bons et les photos sont enregistrés à ce nom.</p>` : ''}
         <div class="actions">
           <a class="btn large" href="${esc(donnees.classeur.url)}" target="_blank" rel="noopener">📗 Ouvrir dans Google Sheets</a>
           <a class="btn second large" href="${esc(donnees.classeur.xlsx)}" target="_blank" rel="noopener">⬇️ Télécharger en Excel (.xlsx)</a>

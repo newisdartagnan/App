@@ -1,6 +1,8 @@
 /**
  * Suivi des dépenses – Bons de commande
- * Script à attacher au classeur Google Sheets (Extensions > Apps Script).
+ * Projet Apps Script indépendant (script.google.com), chez la personne qui maintient l'application.
+ * Le classeur et le dossier des photos sont dans le Drive du directeur financier ; l'application
+ * agit avec le compte Google de la personne qui l'utilise (déploiement « Utilisateur qui accède »).
  *
  * Il sert d'API à l'application mobile (dossier depenses/app) :
  *   - lit les bons, les lignes et le budget pour le tableau de bord ;
@@ -11,6 +13,8 @@
  * Les secrets ne sont PAS dans ce fichier. Ils vont dans
  * Paramètres du projet (⚙️) > Propriétés du script :
  *   CODE_APP          code d'accès saisi dans l'application (obligatoire)
+ *   CLASSEUR_ID       identifiant du classeur (dans son adresse, entre /d/ et /edit) (obligatoire)
+ *   DOSSIER_PHOTOS_ID identifiant du dossier des photos (dans son adresse, après /folders/) (obligatoire)
  *   IA                "claude" ou "gemini" (par défaut : claude si une clé Claude existe, sinon gemini)
  *   ANTHROPIC_API_KEY clé Claude (console.anthropic.com)          – si IA = claude
  *   GEMINI_API_KEY    clé Gemini (aistudio.google.com, gratuite)  – si IA = gemini
@@ -26,12 +30,23 @@ const LIGNE_ENTETE_BONS = 5;      // en-têtes des bons en ligne 5
 const PREMIERE_LIGNE_BONS = 6;    // premier bon en ligne 6
 const DOSSIER_PHOTOS = 'Bons de commande – photos';
 const STATUTS = ['En attente', 'Validé', 'Livré', 'Payé', 'Annulé'];
-// Classeur utilisé si le script n'est pas ouvert depuis le classeur (Extensions > Apps Script).
-const CLASSEUR_ID_DEFAUT = '1EVBY3sQCdnW8f_y9TQ7f6hpWfyhiyauZH-SOnURvXQI';
 
 function classeur_() {
-  return SpreadsheetApp.getActive() ||
-    SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID') || CLASSEUR_ID_DEFAUT);
+  const actif = SpreadsheetApp.getActive();   // seulement si le script est attaché au classeur
+  if (actif) return actif;
+  const id = PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID');
+  if (!id) throw new Error('CLASSEUR_ID n\'est pas défini dans les propriétés du script.');
+  try {
+    return SpreadsheetApp.openById(id);
+  } catch (e) {
+    throw new Error('Le compte Google ' + compte_() + ' n\'a pas accès au classeur. ' +
+      'Demandez au propriétaire du classeur de le partager avec ce compte (Éditeur).');
+  }
+}
+
+/** Adresse du compte Google qui utilise l'application (vide si Google ne la donne pas). */
+function compte_() {
+  try { return Session.getActiveUser().getEmail() || 'utilisé'; } catch (e) { return 'utilisé'; }
 }
 
 // Colonnes de la feuille Bons (1 = A)
@@ -154,7 +169,9 @@ function afficherConfiguration() {
     'IA utilisée : ' + fournisseurIA_(),
     'ANTHROPIC_API_KEY : ' + (p.ANTHROPIC_API_KEY ? 'définie' : '—'),
     'GEMINI_API_KEY : ' + (p.GEMINI_API_KEY ? 'définie' : '—'),
-    'Dossier photos : ' + DriveApp.getFolderById(dossierPhotos_()).getUrl(),
+    'Compte : ' + compte_(),
+    'Classeur : ' + (() => { try { const c = classeur_(); return c.getName() + ' – ' + c.getUrl(); } catch (e) { return '⚠️ ' + e.message; } })(),
+    'Dossier photos : ' + (() => { try { return DriveApp.getFolderById(dossierPhotos_()).getUrl(); } catch (e) { return '⚠️ ' + e.message; } })(),
     'URL de l\'API : ' + (ScriptApp.getService().getUrl() || 'pas encore déployée (Déployer > Nouveau déploiement)')
   ];
   Logger.log(lignes.join('\n'));
@@ -216,7 +233,7 @@ function traiter_(req) {
 
   try {
     switch (req.action) {
-      case 'ping': return json_({ ok: true, classeur: classeur_().getName(), ia: fournisseurIA_() });
+      case 'ping': return json_({ ok: true, classeur: classeur_().getName(), ia: fournisseurIA_(), compte: compte_() });
       case 'lire': return json_(Object.assign({ ok: true }, lireDonnees_()));
       case 'extraire': return json_({ ok: true, bon: extraireBon_(req.image, req.mime || 'image/jpeg') });
       case 'enregistrer': return json_(Object.assign({ ok: true }, enregistrerBon_(req)));
@@ -285,6 +302,7 @@ function lireDonnees_() {
   return { budget: typeof budget === 'number' ? budget : null, bons: bons, lignes: lignes, statuts: STATUTS,
            taux_eur: typeof taux === 'number' && taux > 0 ? taux : null,
            taux_fc: typeof tauxFc === 'number' && tauxFc > 0 ? tauxFc : null,
+           compte: compte_(),
            maj: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss"),
            classeur: { nom: ss.getName(), url: ss.getUrl(),
                        xlsx: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx' } };
@@ -422,14 +440,16 @@ function parseDate_(s) {
 function stripTime_(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function num_(v, def) { const n = Number(String(v).replace(',', '.')); return isFinite(n) && v !== '' && v != null ? n : def; }
 
+// Le dossier est fixé par DOSSIER_PHOTOS_ID : aucun dossier n'est créé ailleurs en cachette,
+// les photos restent dans le Drive du directeur financier.
 function dossierPhotos_() {
-  const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty('DOSSIER_PHOTOS_ID');
-  if (id) { try { DriveApp.getFolderById(id).getName(); return id; } catch (e) { /* recréer */ } }
-  const it = DriveApp.getFoldersByName(DOSSIER_PHOTOS);
-  const f = it.hasNext() ? it.next() : DriveApp.createFolder(DOSSIER_PHOTOS);
-  props.setProperty('DOSSIER_PHOTOS_ID', f.getId());
-  return f.getId();
+  const id = PropertiesService.getScriptProperties().getProperty('DOSSIER_PHOTOS_ID');
+  if (!id) throw new Error('DOSSIER_PHOTOS_ID n\'est pas défini dans les propriétés du script.');
+  try { DriveApp.getFolderById(id).getName(); } catch (e) {
+    throw new Error('Le compte Google ' + compte_() + ' n\'a pas accès au dossier « ' + DOSSIER_PHOTOS + ' ». ' +
+      'Demandez à son propriétaire de le partager avec ce compte (Éditeur).');
+  }
+  return id;
 }
 
 /* ───────────────────────── Lecture du bon par IA ───────────────────────── */
@@ -547,7 +567,7 @@ function extraireGemini_(base64, mime) {
     const m = String(e.message).match(/use models\/([\w.\-]+)/i);
     if (!m || m[1] === modele) throw e;
     const resultat = appelGemini_(cle, m[1], base64, mime);
-    p.setProperty('GEMINI_MODELE', m[1]);
+    try { p.setProperty('GEMINI_MODELE', m[1]); } catch (e) { /* propriété réservée au propriétaire du script */ }
     return resultat;
   }
 }
