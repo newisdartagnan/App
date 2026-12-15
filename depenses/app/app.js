@@ -6,6 +6,9 @@
   const CLE_CONF = 'depenses.conf';
   const CLE_CACHE = 'depenses.cache';
   const conf = Object.assign({ url: '', code: '', demo: false }, lireJSON(CLE_CONF));
+  // Servie par Google Apps Script (HtmlService) : l'API est appelée sans adresse, par google.script.run.
+  const GAS = !!(window.google && google.script && google.script.run);
+  const branche = () => GAS || !!conf.url;
   let donnees = lireJSON(CLE_CACHE);      // { budget, bons, lignes, statuts, maj }
   let horsLigne = false;
   let periode = 'tout';
@@ -34,6 +37,13 @@
   /* ───────── API (Apps Script) ───────── */
   async function api(action, params = {}) {
     if (conf.demo) return apiDemo(action, params);
+    if (GAS) return new Promise((ok, ko) => google.script.run
+      .withSuccessHandler(j => {
+        if (j && j.ok) return ok(j);
+        const err = new Error((j && j.erreur) || 'Erreur inconnue.'); err.codeRefuse = j && j.code_refuse; ko(err);
+      })
+      .withFailureHandler(e => ko(new Error('Connexion au serveur impossible : ' + ((e && e.message) || e))))
+      .appel(Object.assign({ code: conf.code, action }, params)));
     if (!conf.url) throw new Error('Renseignez l’adresse de l’API dans Réglages.');
     const r = await fetch(conf.url, {
       method: 'POST',
@@ -96,7 +106,7 @@
 
   function route() {
     const [nom, arg] = (location.hash.slice(1) || 'tableau').split('/');
-    const configure = conf.demo || (conf.url && conf.code);
+    const configure = conf.demo || (branche() && conf.code);
     const cible = !configure && nom !== 'reglages' ? 'reglages' : (VUES[nom] ? nom : 'tableau');
     document.querySelectorAll('.onglets a').forEach(a => a.classList.toggle('actif', a.dataset.vue === (cible === 'bon' ? 'bons' : cible)));
     window.scrollTo(0, 0);
@@ -531,17 +541,17 @@
   function vueReglages() {
     $titre.textContent = 'Réglages';
     $vue.innerHTML = `
-      ${!(conf.url && conf.code) && !conf.demo ? '<div class="alerte">Première utilisation : collez l’adresse de l’API et le code d’accès fournis lors de l’installation, ou essayez le mode démonstration.</div>' : ''}
+      ${!(branche() && conf.code) && !conf.demo ? `<div class="alerte">Première utilisation : ${GAS ? 'saisissez le code d’accès qui vous a été remis.' : 'collez l’adresse de l’API et le code d’accès fournis lors de l’installation, ou essayez le mode démonstration.'}</div>` : ''}
       <form id="f-conf" class="carte">
         <h2>Connexion au classeur</h2>
-        <label for="c-url">Adresse de l’API (se termine par /exec)</label>
-        <input id="c-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(conf.url)}">
+        ${GAS ? '' : `<label for="c-url">Adresse de l’API (se termine par /exec)</label>
+        <input id="c-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(conf.url)}">`}
         <label for="c-code">Code d’accès</label>
         <input id="c-code" type="password" autocomplete="current-password" value="${esc(conf.code)}">
         <div class="actions"><button class="btn large" type="submit">Se connecter</button></div>
         <div id="c-res"></div>
       </form>
-      ${(conf.url && conf.code) || conf.demo ? `
+      ${(branche() && conf.code) || conf.demo ? `
       <form id="f-budget" class="carte">
         <h2>Budget du trimestre (USD)</h2>
         <input id="b-mt" inputmode="decimal" value="${esc(donnees && donnees.budget != null ? donnees.budget : '')}" placeholder="ex. 60000">
@@ -554,21 +564,22 @@
       </section>
       <section class="carte">
         <h2>Installer sur le téléphone</h2>
-        <p class="sous">Dans Chrome : menu ⋮ puis « Installer l’application » (ou « Ajouter à l’écran d’accueil »).</p>
+        <p class="sous">Dans Chrome : menu ⋮ puis « Ajouter à l’écran d’accueil » (ou « Installer l’application »). L’icône « Dépenses » apparaît alors avec les autres applications.</p>
         <button class="btn second large" id="installer" hidden>Installer l’application</button>
       </section>
-      ${conf.url ? '<button class="btn second large" id="deco">Se déconnecter de cet appareil</button>' : ''}`;
+      ${branche() && conf.code ? '<button class="btn second large" id="deco">Se déconnecter de cet appareil</button>' : ''}`;
 
     $vue.querySelector('#f-conf').onsubmit = async e => {
       e.preventDefault();
       const res = $vue.querySelector('#c-res');
-      const url = $vue.querySelector('#c-url').value.trim();
+      const url = GAS ? '' : $vue.querySelector('#c-url').value.trim();
       const code = $vue.querySelector('#c-code').value.trim();
-      if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { res.innerHTML = '<div class="alerte erreur">L’adresse doit commencer par https://script.google.com/</div>'; return; }
+      if (!GAS && !/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) { res.innerHTML = '<div class="alerte erreur">L’adresse doit commencer par https://script.google.com/</div>'; return; }
       const ancien = Object.assign({}, conf);
       Object.assign(conf, { url, code, demo: false });
       res.innerHTML = '<div class="chargement"><span class="rouage"></span></div>';
       try {
+        if (!code) throw new Error('Saisissez le code d’accès.');
         const r = await api('ping');
         ecrireJSON(CLE_CONF, conf);
         donnees = null; localStorage.removeItem(CLE_CACHE); charger._t = 0;

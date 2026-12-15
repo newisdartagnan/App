@@ -26,6 +26,13 @@ const LIGNE_ENTETE_BONS = 5;      // en-têtes des bons en ligne 5
 const PREMIERE_LIGNE_BONS = 6;    // premier bon en ligne 6
 const DOSSIER_PHOTOS = 'Bons de commande – photos';
 const STATUTS = ['En attente', 'Validé', 'Livré', 'Payé', 'Annulé'];
+// Classeur utilisé si le script n'est pas ouvert depuis le classeur (Extensions > Apps Script).
+const CLASSEUR_ID_DEFAUT = '1EVBY3sQCdnW8f_y9TQ7f6hpWfyhiyauZH-SOnURvXQI';
+
+function classeur_() {
+  return SpreadsheetApp.getActive() ||
+    SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('CLASSEUR_ID') || CLASSEUR_ID_DEFAUT);
+}
 
 // Colonnes de la feuille Bons (1 = A)
 const C = { NUM: 1, DATE: 2, FOURN: 3, MONTANT: 4, STATUT: 5, DATE_VAL: 6, LIGNE_BUDG: 7,
@@ -44,7 +51,7 @@ function onOpen() {
 
 /** À lancer une fois : ajoute les colonnes, la liste des statuts et une synthèse dynamique. */
 function preparerClasseur() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = classeur_();
   const bons = ss.getSheetByName(FEUILLE_BONS);
   const lignes = ss.getSheetByName(FEUILLE_LIGNES);
   if (!bons || !lignes) throw new Error('Feuilles « Bons » et « Lignes » introuvables. Attachez le script au bon classeur.');
@@ -137,8 +144,17 @@ function testerIA() {
 
 /* ───────────────────────── API Web ───────────────────────── */
 
+/** L'application elle-même (fichier Index.html du projet), à ouvrir sur le téléphone. */
 function doGet() {
-  return json_({ ok: true, message: 'API Suivi des dépenses active.' });
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Dépenses')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1')
+    .addMetaTag('mobile-web-app-capable', 'yes');
+}
+
+/** Appelée par l'application servie par doGet (google.script.run). */
+function appel(req) {
+  return traiter_(req || {});
 }
 
 /**
@@ -148,13 +164,25 @@ function doGet() {
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, erreur: 'Requête illisible.' }); }
+  return json_(traiter_(req));
+}
+
+function traiter_(req) {
+  const json_ = o => o;   // les réponses sont des objets ; doPost les met en JSON
   const attendu = PropertiesService.getScriptProperties().getProperty('CODE_APP');
   if (!attendu) return json_({ ok: false, erreur: 'CODE_APP n\'est pas défini dans les propriétés du script.' });
-  if (String(req.code || '') !== attendu) return json_({ ok: false, erreur: 'Code d\'accès incorrect.', code_refuse: true });
+  // Protection contre les essais de code à répétition : 10 erreurs bloquent l'accès 15 minutes.
+  const cache = CacheService.getScriptCache();
+  const echecs = Number(cache.get('echecs_code') || 0);
+  if (echecs >= 10) return json_({ ok: false, erreur: 'Trop de codes incorrects. Réessayez dans 15 minutes.' });
+  if (String(req.code || '') !== attendu) {
+    cache.put('echecs_code', String(echecs + 1), 900);
+    return json_({ ok: false, erreur: 'Code d\'accès incorrect.', code_refuse: true });
+  }
 
   try {
     switch (req.action) {
-      case 'ping': return json_({ ok: true, classeur: SpreadsheetApp.getActive().getName(), ia: fournisseurIA_() });
+      case 'ping': return json_({ ok: true, classeur: classeur_().getName(), ia: fournisseurIA_() });
       case 'lire': return json_(Object.assign({ ok: true }, lireDonnees_()));
       case 'extraire': return json_({ ok: true, bon: extraireBon_(req.image, req.mime || 'image/jpeg') });
       case 'enregistrer': return json_(Object.assign({ ok: true }, enregistrerBon_(req)));
@@ -176,7 +204,7 @@ function json_(o) {
 /* ───────────────────────── Lecture ───────────────────────── */
 
 function lireDonnees_() {
-  const ss = SpreadsheetApp.getActive();
+  const ss = classeur_();
   const tz = ss.getSpreadsheetTimeZone();
   const sh = ss.getSheetByName(FEUILLE_BONS);
   const budget = sh.getRange('B1').getValue();
@@ -255,7 +283,7 @@ function enregistrerBon_(req) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const ss = SpreadsheetApp.getActive();
+    const ss = classeur_();
     const sh = ss.getSheetByName(FEUILLE_BONS);
     const lg = ss.getSheetByName(FEUILLE_LIGNES);
 
@@ -309,7 +337,7 @@ function enregistrerBon_(req) {
 
 function changerStatut_(numero, statut, dateValidation) {
   if (STATUTS.indexOf(statut) < 0) throw new Error('Statut inconnu : ' + statut);
-  const sh = SpreadsheetApp.getActive().getSheetByName(FEUILLE_BONS);
+  const sh = classeur_().getSheetByName(FEUILLE_BONS);
   const last = sh.getLastRow();
   const v = sh.getRange(PREMIERE_LIGNE_BONS, 1, Math.max(1, last - PREMIERE_LIGNE_BONS + 1), 1).getValues();
   for (let i = 0; i < v.length; i++) {
@@ -327,7 +355,7 @@ function changerStatut_(numero, statut, dateValidation) {
 function changerBudget_(montant) {
   const m = Number(montant);
   if (!(m >= 0)) throw new Error('Budget invalide.');
-  SpreadsheetApp.getActive().getSheetByName(FEUILLE_BONS).getRange('B1').setValue(m);
+  classeur_().getSheetByName(FEUILLE_BONS).getRange('B1').setValue(m);
   return { budget: m };
 }
 

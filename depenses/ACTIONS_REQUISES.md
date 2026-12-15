@@ -3,13 +3,13 @@
 Liste de ce qui ne peut être fait que par vous (comptes, clés, autorisations).
 Cochez au fur et à mesure.
 
-## 0. Version à essayer : application privée dans Claude (recommandé)
+## 0. Votre version : application privée dans Claude
 
 L'application « Dépenses – Bons de commande » est une page privée dans Claude
 (visible de vous seul). Elle lit et écrit directement dans le classeur Google
 ci-dessous grâce à vos connecteurs Google Sheets et Google Drive, et lit les
 photos des bons avec Claude : pas de script Apps Script, pas de clé d'IA, pas de
-publication. Les étapes 3 à 6 ne concernent que la version web autonome.
+publication. L'étape 3 concerne la version du directeur financier.
 
 - [ ] L'ouvrir et autoriser Google Sheets, Google Drive et la lecture d'images
       quand Claude le demande.
@@ -31,23 +31,65 @@ La publication automatique a été retirée (15/12/2026) : l'application reste p
 - [ ] Saisir le budget du trimestre en B1 de la feuille Bons (ou depuis
       l'application, dans *Réglages*).
 
-## 3. Apps Script – attacher le script
+## 3. Application du directeur financier (sur son téléphone, sans Claude)
 
-- [ ] Dans le classeur : *Extensions* > *Apps Script*.
-- [ ] Remplacer tout le contenu de `Code.gs` par `depenses/apps-script/Code.gs`.
+L'application est servie par **votre** compte Google (Apps Script) : le
+classeur, les photos et l'application restent chez vous. Le directeur ouvre une
+adresse Google sur son téléphone, saisit un code, et ajoute l'icône à son écran
+d'accueil. Pas de compte Claude, pas de site public, pas d'APK.
+
+### 3a. Coller le script (une fois, environ 10 minutes)
+
+- [ ] Ouvrir le classeur « Suivi des dépenses – Bons de commande 2027 » >
+      *Extensions* > *Apps Script*.
+- [ ] Fichier `Code.gs` : tout effacer, puis coller
+      [Code.gs](https://raw.githubusercontent.com/newisdartagnan/app/main/depenses/apps-script/Code.gs)
+      (ouvrir le lien, Ctrl+A, Ctrl+C).
+- [ ] *+* (à côté de « Fichiers ») > *HTML* > nommer **Index** (sans .html).
+      Tout effacer, puis coller
+      [Index.html](https://raw.githubusercontent.com/newisdartagnan/app/main/depenses/apps-script/Index.html).
 - [ ] ⚙️ *Paramètres du projet* > cocher « Afficher le fichier manifeste
-      appsscript.json », puis remplacer son contenu par
-      `depenses/apps-script/appsscript.json`.
-- [ ] ⚙️ *Paramètres du projet* > *Propriétés du script* > ajouter :
-  - `CODE_APP` : un code d'accès à vous (8 caractères ou plus). C'est lui
-    qu'on tape dans l'application.
-  - la clé de l'IA, au choix (étape 4).
-- [ ] Choisir `afficherConfiguration` dans la liste, cliquer ▶ *Exécuter*, et
-      autoriser l'accès (Paramètres avancés > Accéder au projet > Autoriser).
-      Le classeur étant déjà préparé, `preparerClasseur` n'est plus
-      nécessaire (on peut le relancer sans risque).
+      appsscript.json ». Revenir à l'éditeur, ouvrir `appsscript.json` et coller
+      [appsscript.json](https://raw.githubusercontent.com/newisdartagnan/app/main/depenses/apps-script/appsscript.json).
+- [ ] Enregistrer (Ctrl+S).
 
-## 4. Clé de l'IA (lecture des photos) – une des deux
+### 3b. Code d'accès et lecture des photos
+
+- [ ] ⚙️ *Paramètres du projet* > *Propriétés du script* > ajouter :
+  - `CODE_APP` : le code que vous donnerez au directeur (8 caractères ou plus).
+    Après 10 codes faux, l'accès se bloque 15 minutes.
+  - `GEMINI_API_KEY` : clé gratuite créée sur aistudio.google.com > *Get API key*,
+    avec votre compte Google. (Ou `ANTHROPIC_API_KEY`, payante, si vous préférez
+    Claude.) Le directeur n'utilisant pas Claude, une de ces deux clés est
+    nécessaire pour lire les photos automatiquement ; sans clé, il remplit les
+    champs à la main.
+- [ ] Dans la liste à côté de ▶, choisir `afficherConfiguration` > *Exécuter* >
+      autoriser l'accès (*Paramètres avancés* > *Accéder au projet* > *Autoriser*).
+- [ ] Test : déposer une photo de bon dans le dossier « Bons de commande –
+      photos », puis exécuter `testerIA`.
+
+### 3c. Mettre l'application en service
+
+- [ ] *Déployer* > *Nouveau déploiement* > ⚙️ *Application Web* :
+      « Exécuter en tant que : **Moi** », « Qui peut accéder : **Tout le monde** » >
+      *Déployer*. Copier l'URL qui finit par `/exec`.
+- [ ] L'ouvrir vous-même, saisir le code : le tableau de bord doit s'afficher.
+
+Après toute modification du script : *Déployer* > *Gérer les déploiements* > ✏️ >
+*Version : Nouvelle version* > *Déployer* (l'adresse ne change pas).
+
+### 3d. Sur le téléphone du directeur
+
+- [ ] Lui envoyer l'adresse `/exec` et, séparément, le code.
+- [ ] Dans **Chrome** : ouvrir l'adresse, saisir le code > *Se connecter*.
+- [ ] Menu ⋮ > *Ajouter à l'écran d'accueil*. L'icône « Dépenses » apparaît
+      parmi ses applications.
+- [ ] Nouveau bon : *Prendre une photo* ouvre l'appareil photo.
+
+Le directeur n'a accès qu'à ce que montre l'application : il ne voit ni votre
+Drive ni le classeur lui-même (à moins que vous ne le partagiez avec lui).
+
+## 4. (Détail) Clé de l'IA – une des deux
 
 - **Claude** (recommandé pour les bons difficiles) : compte sur
   console.anthropic.com > *API Keys* > *Create key*. Propriété
@@ -61,23 +103,6 @@ ajoutez la propriété `IA` = `claude` ou `gemini`.
 - [ ] Test : déposer une photo de bon dans le dossier Drive
       « Bons de commande – photos » (créé à l'étape 3), puis exécuter `testerIA`.
       Le journal affiche ce que l'IA a lu.
-
-## 5. Déployer l'API
-
-- [ ] *Déployer* > *Nouveau déploiement* > type **Application Web**,
-      « Exécuter en tant que : **Moi** », « Accès : **Tout le monde** » > *Déployer*.
-- [ ] Copier l'URL qui finit par `/exec`.
-
-Après chaque modification de `Code.gs` : *Déployer* > *Gérer les déploiements* >
-✏️ > *Version : Nouvelle version* > *Déployer* (l'URL reste la même).
-
-## 6. Téléphone du directeur financier
-
-- [ ] Chrome > `https://newisdartagnan.github.io/app/` > *Réglages* : coller
-      l'URL `/exec` et le code `CODE_APP` > *Se connecter*.
-- [ ] Saisir le budget du trimestre dans *Réglages*.
-- [ ] Menu ⋮ > *Installer l'application*.
-- [ ] (Facultatif) Fichier APK : voir `depenses/android/LISEZMOI.md`.
 
 ## À me transmettre si quelque chose bloque
 
