@@ -5,7 +5,7 @@ Cochez au fur et à mesure.
 
 ## 1. GitHub – publier l'application (une fois)
 
-- [ ] Fusionner la branche `claude/suivi-depenses` dans `main`.
+- [x] Fusionner la branche `claude/suivi-depenses` dans `main` (fait le 15/12/2026).
 - [ ] *Settings* du dépôt `newisdartagnan/app` > *Pages* > *Source* :
       **GitHub Actions**.
 - [ ] Onglet *Actions* > « Dépenses — publication de l'application » >
@@ -15,12 +15,16 @@ Cochez au fur et à mesure.
 Le dépôt étant public, le code de l'application est visible de tous. Il ne
 contient ni donnée ni secret : les bons restent dans votre Google Drive.
 
-## 2. Google Sheets – importer le classeur
+## 2. Google Sheets – le classeur (fait)
 
-- [ ] drive.google.com > *Nouveau* > *Importer un fichier* >
-      `Suivi des dépenses – Bons de commande 2027.xlsx`.
-- [ ] L'ouvrir, puis *Fichier* > *Enregistrer au format Google Sheets*.
-      Travailler uniquement dans cette copie.
+- [x] Classeur « Suivi des dépenses – Bons de commande 2027 » créé dans votre
+      Drive, au format Google Sheets, avec les 3 bons et les 20 articles du
+      fichier Excel, les colonnes Photo / Saisi le / N° sur le document, la
+      liste des statuts et la Synthèse automatique. Total contrôlé :
+      21 916,98 USD, écart Bons/Lignes nul.
+- [x] Dossier Drive « Bons de commande – photos » créé.
+- [ ] Saisir le budget du trimestre en B1 de la feuille Bons (ou depuis
+      l'application, dans *Réglages*).
 
 ## 3. Apps Script – attacher le script
 
@@ -33,8 +37,10 @@ contient ni donnée ni secret : les bons restent dans votre Google Drive.
   - `CODE_APP` : un code d'accès à vous (8 caractères ou plus). C'est lui
     qu'on tape dans l'application.
   - la clé de l'IA, au choix (étape 4).
-- [ ] Choisir `preparerClasseur` dans la liste, cliquer ▶ *Exécuter*, et
+- [ ] Choisir `afficherConfiguration` dans la liste, cliquer ▶ *Exécuter*, et
       autoriser l'accès (Paramètres avancés > Accéder au projet > Autoriser).
+      Le classeur étant déjà préparé, `preparerClasseur` n'est plus
+      nécessaire (on peut le relancer sans risque).
 
 ## 4. Clé de l'IA (lecture des photos) – une des deux
 
