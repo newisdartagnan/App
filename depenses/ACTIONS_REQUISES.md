@@ -51,6 +51,10 @@ d'accueil. Pas de compte Claude, pas de site public, pas d'APK.
 - [ ] ⚙️ *Paramètres du projet* > cocher « Afficher le fichier manifeste
       appsscript.json ». Revenir à l'éditeur, ouvrir `appsscript.json` et coller
       [appsscript.json](https://raw.githubusercontent.com/newisdartagnan/app/main/depenses/apps-script/appsscript.json).
+      ⚠️ Ne **pas** le créer avec *+* > *Script* : l'éditeur ajouterait `.gs`
+      (`appsscript.json.gs`). Ce fichier existe déjà, il est seulement caché tant
+      que la case n'est pas cochée. Si un `appsscript.json.gs` a été créé, le
+      supprimer (⋮ > Supprimer).
 - [ ] Enregistrer (Ctrl+S).
 
 ### 3b. Code d'accès et lecture des photos
