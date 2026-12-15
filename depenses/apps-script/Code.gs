@@ -1,0 +1,503 @@
+/**
+ * Suivi des dépenses – Bons de commande
+ * Script à attacher au classeur Google Sheets (Extensions > Apps Script).
+ *
+ * Il sert d'API à l'application mobile (dossier depenses/app) :
+ *   - lit les bons, les lignes et le budget pour le tableau de bord ;
+ *   - lit la photo d'un bon grâce à une IA (Claude ou Gemini) ;
+ *   - enregistre un nouveau bon (feuilles Bons et Lignes) et range sa photo dans Drive ;
+ *   - change le statut d'un bon et le budget du trimestre.
+ *
+ * Les secrets ne sont PAS dans ce fichier. Ils vont dans
+ * Paramètres du projet (⚙️) > Propriétés du script :
+ *   CODE_APP          code d'accès saisi dans l'application (obligatoire)
+ *   IA                "claude" ou "gemini" (par défaut : claude si une clé Claude existe, sinon gemini)
+ *   ANTHROPIC_API_KEY clé Claude (console.anthropic.com)          – si IA = claude
+ *   GEMINI_API_KEY    clé Gemini (aistudio.google.com, gratuite)  – si IA = gemini
+ *   CLAUDE_MODELE     facultatif, par défaut claude-opus-5-5
+ *   GEMINI_MODELE     facultatif, par défaut gemini-2.5-flash
+ */
+
+const FEUILLE_BONS = 'Bons';
+const FEUILLE_LIGNES = 'Lignes';
+const FEUILLE_SYNTHESE = 'Synthèse';
+const FEUILLE_OPTIONS = 'Options des listes déroulantes';
+const LIGNE_ENTETE_BONS = 5;      // en-têtes des bons en ligne 5
+const PREMIERE_LIGNE_BONS = 6;    // premier bon en ligne 6
+const DOSSIER_PHOTOS = 'Bons de commande – photos';
+const STATUTS = ['En attente', 'Validé', 'Livré', 'Payé', 'Annulé'];
+
+// Colonnes de la feuille Bons (1 = A)
+const C = { NUM: 1, DATE: 2, FOURN: 3, MONTANT: 4, STATUT: 5, DATE_VAL: 6, LIGNE_BUDG: 7,
+            DEMANDEUR: 8, SERVICE: 9, OBJET: 10, REMARQUES: 11, PHOTO: 12, SAISI_LE: 13, DOC_NUM: 14 };
+const NB_COL_BONS = 14;
+
+/* ───────────────────────── Menu du classeur ───────────────────────── */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Dépenses')
+    .addItem('1. Préparer le classeur', 'preparerClasseur')
+    .addItem('2. Tester la lecture IA', 'testerIA')
+    .addItem('Afficher la configuration', 'afficherConfiguration')
+    .addToUi();
+}
+
+/** À lancer une fois : ajoute les colonnes, la liste des statuts et une synthèse dynamique. */
+function preparerClasseur() {
+  const ss = SpreadsheetApp.getActive();
+  const bons = ss.getSheetByName(FEUILLE_BONS);
+  const lignes = ss.getSheetByName(FEUILLE_LIGNES);
+  if (!bons || !lignes) throw new Error('Feuilles « Bons » et « Lignes » introuvables. Attachez le script au bon classeur.');
+
+  // Colonnes supplémentaires
+  if (bons.getMaxColumns() < NB_COL_BONS) bons.insertColumnsAfter(bons.getMaxColumns(), NB_COL_BONS - bons.getMaxColumns());
+  bons.getRange(LIGNE_ENTETE_BONS, C.PHOTO, 1, 3).setValues([['Photo du bon', 'Saisi le', 'N° sur le document']])
+    .setFontWeight('bold');
+
+  // Totaux en haut, sans plage figée à 1 048 576 lignes
+  bons.getRange('B2').setFormula('=SUM(D6:D)-SUMIFS(D6:D,E6:E,"Annulé")-SUMIFS(D6:D,E6:E,"En attente")');
+  bons.getRange('B3').setFormula('=IF(B1="","Saisir le budget en B1",B1-B2)');
+
+  // Liste déroulante des statuts sur toute la colonne
+  let opt = ss.getSheetByName(FEUILLE_OPTIONS);
+  if (!opt) opt = ss.insertSheet(FEUILLE_OPTIONS);
+  opt.getRange(1, 1, STATUTS.length, 1).setValues(STATUTS.map(s => [s]));
+  const regle = SpreadsheetApp.newDataValidation().requireValueInRange(opt.getRange(1, 1, STATUTS.length, 1), true)
+    .setAllowInvalid(false).build();
+  bons.getRange(PREMIERE_LIGNE_BONS, C.STATUT, bons.getMaxRows() - PREMIERE_LIGNE_BONS + 1, 1).setDataValidation(regle);
+
+  // Formats
+  bons.getRange(PREMIERE_LIGNE_BONS, C.DATE, bons.getMaxRows() - 5, 1).setNumberFormat('dd/mm/yyyy');
+  bons.getRange(PREMIERE_LIGNE_BONS, C.DATE_VAL, bons.getMaxRows() - 5, 1).setNumberFormat('dd/mm/yyyy');
+  bons.getRange(PREMIERE_LIGNE_BONS, C.MONTANT, bons.getMaxRows() - 5, 1).setNumberFormat('#,##0.00');
+  bons.getRange(PREMIERE_LIGNE_BONS, C.SAISI_LE, bons.getMaxRows() - 5, 1).setNumberFormat('dd/mm/yyyy hh:mm');
+  bons.getRange(PREMIERE_LIGNE_BONS, C.LIGNE_BUDG, bons.getMaxRows() - 5, 1).setNumberFormat('@');
+
+  // Synthèse dynamique : de nouveaux fournisseurs y apparaissent tout seuls
+  let syn = ss.getSheetByName(FEUILLE_SYNTHESE);
+  if (!syn) syn = ss.insertSheet(FEUILLE_SYNTHESE);
+  syn.clear();
+  syn.getRange('A1').setValue('Dépenses par fournisseur (feuille Lignes)').setFontWeight('bold');
+  syn.getRange('A2:C2').setValues([['Total', '=SUM(Lignes!E2:E)', '']]).setFontWeight('bold');
+  syn.getRange('A4:C4').setValues([['Fournisseur', 'Montant (USD)', 'Part']]).setFontWeight('bold');
+  syn.getRange('A5').setFormula('=IFERROR(SORT(UNIQUE(FILTER(Lignes!F2:F,Lignes!F2:F<>""))),"")');
+  syn.getRange('B5').setFormula('=ARRAYFORMULA(IF(A5:A="",,SUMIF(Lignes!F2:F,A5:A,Lignes!E2:E)))');
+  syn.getRange('C5').setFormula('=ARRAYFORMULA(IF(A5:A="",,IF($B$2=0,0,B5:B/$B$2)))');
+  syn.getRange('E1').setValue('Engagé par statut (feuille Bons)').setFontWeight('bold');
+  syn.getRange('E4:F4').setValues([['Statut', 'Montant (USD)']]).setFontWeight('bold');
+  syn.getRange(5, 5, STATUTS.length, 2).setValues(STATUTS.map((s, i) => [s, '=SUMIF(Bons!E6:E,E' + (5 + i) + ',Bons!D6:D)']));
+  syn.getRange('H1').setValue('Par ligne budgétaire').setFontWeight('bold');
+  syn.getRange('H4:I4').setValues([['Ligne', 'Montant (USD)']]).setFontWeight('bold');
+  syn.getRange('H5').setFormula('=IFERROR(QUERY(Bons!A6:G,"select G, sum(D) where A is not null and E <> \'Annulé\' group by G label sum(D) \'\'",0),"")');
+  syn.getRange('K1').setValue('Contrôle').setFontWeight('bold');
+  syn.getRange('K2:L4').setValues([
+    ['Total des bons (feuille Bons)', '=SUM(Bons!D6:D)'],
+    ['Total des lignes (feuille Lignes)', '=SUM(Lignes!E2:E)'],
+    ['Écart (doit être 0)', '=L2-L3']]);
+  syn.getRange('B:B').setNumberFormat('#,##0.00');
+  syn.getRange('F:F').setNumberFormat('#,##0.00');
+  syn.getRange('I:I').setNumberFormat('#,##0.00');
+  syn.getRange('L:L').setNumberFormat('#,##0.00');
+  syn.getRange('C:C').setNumberFormat('0.0%');
+
+  dossierPhotos_();
+  const msg = 'Classeur prêt. Colonnes Photo / Saisi le / N° sur le document ajoutées, synthèse rendue automatique.';
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) { /* lancé depuis l'éditeur */ }
+}
+
+function afficherConfiguration() {
+  const p = PropertiesService.getScriptProperties().getProperties();
+  const lignes = [
+    'CODE_APP : ' + (p.CODE_APP ? 'défini' : '⚠️ MANQUANT'),
+    'IA utilisée : ' + fournisseurIA_(),
+    'ANTHROPIC_API_KEY : ' + (p.ANTHROPIC_API_KEY ? 'définie' : '—'),
+    'GEMINI_API_KEY : ' + (p.GEMINI_API_KEY ? 'définie' : '—'),
+    'Dossier photos : ' + DriveApp.getFolderById(dossierPhotos_()).getUrl(),
+    'URL de l\'API : ' + (ScriptApp.getService().getUrl() || 'pas encore déployée (Déployer > Nouveau déploiement)')
+  ];
+  Logger.log(lignes.join('\n'));
+  try { SpreadsheetApp.getUi().alert(lignes.join('\n')); } catch (e) { /* éditeur */ }
+}
+
+/** Test : lit la dernière image déposée dans le dossier photos. */
+function testerIA() {
+  const it = DriveApp.getFolderById(dossierPhotos_()).getFiles();
+  let f = null;
+  while (it.hasNext()) { const x = it.next(); if (!f || x.getDateCreated() > f.getDateCreated()) f = x; }
+  let msg;
+  if (!f) msg = 'Déposez une photo de bon dans le dossier « ' + DOSSIER_PHOTOS + ' » de votre Drive, puis relancez.';
+  else {
+    const r = extraireBon_(Utilities.base64Encode(f.getBlob().getBytes()), f.getMimeType());
+    msg = 'Fichier : ' + f.getName() + '\n\n' + JSON.stringify(r, null, 2);
+  }
+  Logger.log(msg);
+  try { SpreadsheetApp.getUi().alert(msg.slice(0, 1500)); } catch (e) { /* éditeur */ }
+}
+
+/* ───────────────────────── API Web ───────────────────────── */
+
+function doGet() {
+  return json_({ ok: true, message: 'API Suivi des dépenses active.' });
+}
+
+/**
+ * L'application envoie un POST en text/plain (pas de pré-vérification CORS) :
+ * { code, action, ...paramètres }
+ */
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, erreur: 'Requête illisible.' }); }
+  const attendu = PropertiesService.getScriptProperties().getProperty('CODE_APP');
+  if (!attendu) return json_({ ok: false, erreur: 'CODE_APP n\'est pas défini dans les propriétés du script.' });
+  if (String(req.code || '') !== attendu) return json_({ ok: false, erreur: 'Code d\'accès incorrect.', code_refuse: true });
+
+  try {
+    switch (req.action) {
+      case 'ping': return json_({ ok: true, classeur: SpreadsheetApp.getActive().getName(), ia: fournisseurIA_() });
+      case 'lire': return json_(Object.assign({ ok: true }, lireDonnees_()));
+      case 'extraire': return json_({ ok: true, bon: extraireBon_(req.image, req.mime || 'image/jpeg') });
+      case 'enregistrer': return json_(Object.assign({ ok: true }, enregistrerBon_(req)));
+      case 'statut': return json_(Object.assign({ ok: true }, changerStatut_(req.numero, req.statut, req.date_validation)));
+      case 'budget': return json_(Object.assign({ ok: true }, changerBudget_(req.montant)));
+      case 'photo': return json_(Object.assign({ ok: true }, lirePhoto_(req.id)));
+      default: return json_({ ok: false, erreur: 'Action inconnue : ' + req.action });
+    }
+  } catch (err) {
+    console.error(err && err.stack || err);
+    return json_({ ok: false, erreur: String(err && err.message || err) });
+  }
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ───────────────────────── Lecture ───────────────────────── */
+
+function lireDonnees_() {
+  const ss = SpreadsheetApp.getActive();
+  const tz = ss.getSpreadsheetTimeZone();
+  const sh = ss.getSheetByName(FEUILLE_BONS);
+  const budget = sh.getRange('B1').getValue();
+  const last = sh.getLastRow();
+  const bons = [];
+  if (last >= PREMIERE_LIGNE_BONS) {
+    const nbCol = Math.min(sh.getMaxColumns(), NB_COL_BONS);
+    const v = sh.getRange(PREMIERE_LIGNE_BONS, 1, last - PREMIERE_LIGNE_BONS + 1, nbCol).getValues();
+    v.forEach((r, i) => {
+      if (!r[C.NUM - 1]) return;
+      bons.push({
+        ligne: PREMIERE_LIGNE_BONS + i,
+        numero: String(r[C.NUM - 1]),
+        date: dateIso_(r[C.DATE - 1], tz),
+        fournisseur: String(r[C.FOURN - 1] || ''),
+        montant: Number(r[C.MONTANT - 1]) || 0,
+        statut: String(r[C.STATUT - 1] || ''),
+        date_validation: dateIso_(r[C.DATE_VAL - 1], tz),
+        ligne_budgetaire: String(r[C.LIGNE_BUDG - 1] || ''),
+        demandeur: String(r[C.DEMANDEUR - 1] || ''),
+        service: String(r[C.SERVICE - 1] || ''),
+        objet: String(r[C.OBJET - 1] || ''),
+        remarques: String(r[C.REMARQUES - 1] || ''),
+        photo: idPhoto_(r[C.PHOTO - 1]),
+        saisi_le: dateIso_(r[C.SAISI_LE - 1], tz, true),
+        numero_document: String(r[C.DOC_NUM - 1] || '')
+      });
+    });
+  }
+  const lg = ss.getSheetByName(FEUILLE_LIGNES);
+  const lignes = [];
+  if (lg.getLastRow() >= 2) {
+    lg.getRange(2, 1, lg.getLastRow() - 1, 9).getValues().forEach(r => {
+      if (!r[0]) return;
+      lignes.push({ numero: String(r[0]), designation: String(r[1] || ''), qte: Number(r[2]) || 0,
+        prix_unitaire: Number(r[3]) || 0, prix_total: Number(r[4]) || 0, fournisseur: String(r[5] || ''),
+        reference: String(r[6] || ''), conditionnement: String(r[7] || ''), stock: r[8] === '' ? '' : String(r[8]) });
+    });
+  }
+  return { budget: typeof budget === 'number' ? budget : null, bons: bons, lignes: lignes, statuts: STATUTS,
+           maj: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss") };
+}
+
+function dateIso_(v, tz, avecHeure) {
+  if (v instanceof Date && !isNaN(v)) return Utilities.formatDate(v, tz, avecHeure ? "yyyy-MM-dd'T'HH:mm" : 'yyyy-MM-dd');
+  return v ? String(v) : '';
+}
+
+function idPhoto_(v) {
+  const m = String(v || '').match(/[-\w]{25,}/);
+  return m ? m[0] : '';
+}
+
+function lirePhoto_(id) {
+  if (!id) throw new Error('Aucune photo pour ce bon.');
+  const f = DriveApp.getFileById(id);
+  const parents = f.getParents();
+  const dossier = dossierPhotos_();
+  let ok = false;
+  while (parents.hasNext()) if (parents.next().getId() === dossier) ok = true;
+  if (!ok) throw new Error('Cette photo n\'est pas dans le dossier des bons.');
+  const b = f.getBlob();
+  return { mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()), nom: f.getName() };
+}
+
+/* ───────────────────────── Écriture ───────────────────────── */
+
+function enregistrerBon_(req) {
+  const b = req.bon || {};
+  const lignes = Array.isArray(req.lignes) ? req.lignes : [];
+  if (!b.fournisseur) throw new Error('Le fournisseur est obligatoire.');
+  const montant = Number(b.montant);
+  if (!(montant > 0)) throw new Error('Le montant doit être un nombre positif.');
+  const statut = STATUTS.indexOf(b.statut) >= 0 ? b.statut : 'En attente';
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActive();
+    const sh = ss.getSheetByName(FEUILLE_BONS);
+    const lg = ss.getSheetByName(FEUILLE_LIGNES);
+
+    // Numéro BC-NN suivant
+    const last = sh.getLastRow();
+    const nums = last >= PREMIERE_LIGNE_BONS ? sh.getRange(PREMIERE_LIGNE_BONS, 1, last - PREMIERE_LIGNE_BONS + 1, 1).getValues() : [];
+    let max = 0, ligneLibre = PREMIERE_LIGNE_BONS;
+    nums.forEach((r, i) => {
+      if (r[0] !== '') ligneLibre = PREMIERE_LIGNE_BONS + i + 1;
+      const m = String(r[0]).match(/(\d+)\s*$/);
+      if (m) max = Math.max(max, Number(m[1]));
+    });
+    const numero = (b.numero && String(b.numero).trim()) || ('BC-' + String(max + 1).padStart(2, '0'));
+    if (nums.some(r => String(r[0]).trim() === numero)) throw new Error('Le numéro ' + numero + ' existe déjà.');
+
+    // Photo dans Drive
+    let lienPhoto = '';
+    if (req.photo && req.photo.data) {
+      const ext = (req.photo.mime || '').indexOf('pdf') >= 0 ? 'pdf' : 'jpg';
+      const nom = numero + ' – ' + String(b.fournisseur).replace(/[\\/:*?"<>|]/g, ' ') + '.' + ext;
+      const blob = Utilities.newBlob(Utilities.base64Decode(req.photo.data), req.photo.mime || 'image/jpeg', nom);
+      const f = DriveApp.getFolderById(dossierPhotos_()).createFile(blob);
+      lienPhoto = f.getUrl();
+    }
+
+    const d = parseDate_(b.date);
+    const dv = parseDate_(b.date_validation);
+    const ligne = [numero, d || '', b.fournisseur, montant, statut, dv || '', String(b.ligne_budgetaire || ''),
+      b.demandeur || '', b.service || '', b.objet || '', b.remarques || '', lienPhoto, new Date(), b.numero_document || ''];
+    if (sh.getMaxRows() < ligneLibre) sh.insertRowsAfter(sh.getMaxRows(), 10);
+    sh.getRange(ligneLibre, 1, 1, NB_COL_BONS).setValues([ligne]);
+
+    // Lignes de détail (le prix total reste une formule)
+    const valides = lignes.filter(l => l && String(l.designation || '').trim());
+    if (valides.length) {
+      const debut = Math.max(lg.getLastRow() + 1, 2);
+      if (lg.getMaxRows() < debut + valides.length) lg.insertRowsAfter(lg.getMaxRows(), valides.length + 10);
+      const rows = valides.map((l, i) => {
+        const r = debut + i;
+        return [numero, String(l.designation).trim(), num_(l.qte, 1), num_(l.prix_unitaire, 0), '=C' + r + '*D' + r,
+          l.fournisseur || b.fournisseur, l.reference || '', l.conditionnement || '', ''];
+      });
+      lg.getRange(debut, 1, rows.length, 9).setValues(rows);
+    }
+    SpreadsheetApp.flush();
+    return { numero: numero, ligne: ligneLibre, photo: idPhoto_(lienPhoto), nb_lignes: valides.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function changerStatut_(numero, statut, dateValidation) {
+  if (STATUTS.indexOf(statut) < 0) throw new Error('Statut inconnu : ' + statut);
+  const sh = SpreadsheetApp.getActive().getSheetByName(FEUILLE_BONS);
+  const last = sh.getLastRow();
+  const v = sh.getRange(PREMIERE_LIGNE_BONS, 1, Math.max(1, last - PREMIERE_LIGNE_BONS + 1), 1).getValues();
+  for (let i = 0; i < v.length; i++) {
+    if (String(v[i][0]).trim() === String(numero).trim()) {
+      const r = PREMIERE_LIGNE_BONS + i;
+      sh.getRange(r, C.STATUT).setValue(statut);
+      if (statut === 'Validé' && !sh.getRange(r, C.DATE_VAL).getValue())
+        sh.getRange(r, C.DATE_VAL).setValue(parseDate_(dateValidation) || stripTime_(new Date()));
+      return { numero: numero, statut: statut };
+    }
+  }
+  throw new Error('Bon ' + numero + ' introuvable.');
+}
+
+function changerBudget_(montant) {
+  const m = Number(montant);
+  if (!(m >= 0)) throw new Error('Budget invalide.');
+  SpreadsheetApp.getActive().getSheetByName(FEUILLE_BONS).getRange('B1').setValue(m);
+  return { budget: m };
+}
+
+function parseDate_(s) {
+  if (!s) return null;
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+function stripTime_(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function num_(v, def) { const n = Number(String(v).replace(',', '.')); return isFinite(n) && v !== '' && v != null ? n : def; }
+
+function dossierPhotos_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('DOSSIER_PHOTOS_ID');
+  if (id) { try { DriveApp.getFolderById(id).getName(); return id; } catch (e) { /* recréer */ } }
+  const it = DriveApp.getFoldersByName(DOSSIER_PHOTOS);
+  const f = it.hasNext() ? it.next() : DriveApp.createFolder(DOSSIER_PHOTOS);
+  props.setProperty('DOSSIER_PHOTOS_ID', f.getId());
+  return f.getId();
+}
+
+/* ───────────────────────── Lecture du bon par IA ───────────────────────── */
+
+const SCHEMA_BON = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['numero_document', 'date', 'fournisseur', 'montant_total', 'devise', 'ligne_budgetaire', 'demandeur',
+             'service', 'objet', 'date_validation', 'lignes', 'remarques', 'lisibilite'],
+  properties: {
+    numero_document: { type: 'string', description: 'Numéro imprimé ou écrit sur le bon, sinon chaîne vide.' },
+    date: { type: 'string', description: 'Date du bon au format AAAA-MM-JJ, sinon chaîne vide.' },
+    fournisseur: { type: 'string' },
+    montant_total: { type: ['number', 'null'], description: 'Total général du bon, sans séparateur de milliers.' },
+    devise: { type: 'string', description: 'USD, CDF, EUR… tel qu\'indiqué sur le bon.' },
+    ligne_budgetaire: { type: 'string' },
+    demandeur: { type: 'string' },
+    service: { type: 'string' },
+    objet: { type: 'string', description: 'Résumé court de l\'achat (une ligne).' },
+    date_validation: { type: 'string', description: 'Date de visa / validation AAAA-MM-JJ, sinon chaîne vide.' },
+    lignes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['designation', 'qte', 'prix_unitaire', 'prix_total', 'reference', 'conditionnement'],
+        properties: {
+          designation: { type: 'string' },
+          qte: { type: ['number', 'null'] },
+          prix_unitaire: { type: ['number', 'null'] },
+          prix_total: { type: ['number', 'null'] },
+          reference: { type: 'string' },
+          conditionnement: { type: 'string' }
+        }
+      }
+    },
+    remarques: { type: 'string', description: 'Ce qui est illisible, douteux, raturé ou manquant.' },
+    lisibilite: { type: 'string', enum: ['bonne', 'moyenne', 'mauvaise'] }
+  }
+};
+
+function consigne_() {
+  let fournisseurs = [];
+  try {
+    const d = lireDonnees_();
+    fournisseurs = Array.from(new Set(d.bons.map(b => b.fournisseur).filter(String))).slice(0, 80);
+  } catch (e) { /* classeur vide */ }
+  return [
+    'Tu lis la photo (ou le PDF) d\'un bon de commande d\'un hôpital en RDC, pour le directeur financier.',
+    'Recopie fidèlement ce qui est écrit, sans rien inventer. Si un champ est absent ou illisible, laisse une chaîne vide (ou null pour un nombre) et signale-le dans "remarques".',
+    'Montants : nombres simples avec un point décimal (ex. 4463.93). Les séparateurs de milliers (espace, point ou virgule) doivent disparaître.',
+    'Dates : format AAAA-MM-JJ. Les dates écrites sur le bon sont au format jour/mois/année.',
+    'montant_total : le total général du bon (TTC s\'il existe). Si aucun total n\'est écrit, la somme des lignes.',
+    'lignes : une entrée par article, dans l\'ordre du bon.',
+    'ligne_budgetaire : le code ou l\'imputation budgétaire, s\'il figure sur le bon (ex. 1242).',
+    fournisseurs.length ? 'Fournisseurs déjà connus (réutilise exactement ce nom si c\'est le même) : ' + fournisseurs.join(' ; ') + '.' : '',
+    'Réponds uniquement avec l\'objet JSON demandé.'
+  ].filter(String).join('\n');
+}
+
+function fournisseurIA_() {
+  const p = PropertiesService.getScriptProperties();
+  const choix = String(p.getProperty('IA') || '').toLowerCase();
+  if (choix === 'claude' || choix === 'gemini') return choix;
+  return p.getProperty('ANTHROPIC_API_KEY') ? 'claude' : 'gemini';
+}
+
+function extraireBon_(base64, mime) {
+  if (!base64) throw new Error('Aucune image reçue.');
+  mime = mime || 'image/jpeg';
+  const res = fournisseurIA_() === 'claude' ? extraireClaude_(base64, mime) : extraireGemini_(base64, mime);
+  return nettoyer_(res);
+}
+
+function extraireClaude_(base64, mime) {
+  const p = PropertiesService.getScriptProperties();
+  const cle = p.getProperty('ANTHROPIC_API_KEY');
+  if (!cle) throw new Error('ANTHROPIC_API_KEY manquante dans les propriétés du script.');
+  const bloc = mime === 'application/pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: base64 } }
+    : { type: 'image', source: { type: 'base64', media_type: mime, data: base64 } };
+  const corps = {
+    model: p.getProperty('CLAUDE_MODELE') || 'claude-opus-5-5',
+    max_tokens: 16000,
+    fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA_BON } },
+    messages: [{ role: 'user', content: [bloc, { type: 'text', text: consigne_() }] }]
+  };
+  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': cle, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    payload: JSON.stringify(corps)
+  });
+  const code = r.getResponseCode();
+  const rep = JSON.parse(r.getContentText() || '{}');
+  if (code !== 200) throw new Error('Claude a répondu ' + code + ' : ' + ((rep.error && rep.error.message) || r.getContentText().slice(0, 300)));
+  if (rep.stop_reason === 'refusal') throw new Error('Claude a refusé de lire ce document.');
+  if (rep.stop_reason === 'max_tokens') throw new Error('Bon trop long : réponse coupée. Photographiez-le en plusieurs parties.');
+  const texte = (rep.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  return JSON.parse(texte);
+}
+
+function extraireGemini_(base64, mime) {
+  const p = PropertiesService.getScriptProperties();
+  const cle = p.getProperty('GEMINI_API_KEY');
+  if (!cle) throw new Error('Aucune clé IA : ajoutez ANTHROPIC_API_KEY ou GEMINI_API_KEY dans les propriétés du script.');
+  const modele = p.getProperty('GEMINI_MODELE') || 'gemini-2.5-flash';
+  const corps = {
+    contents: [{ role: 'user', parts: [
+      { inline_data: { mime_type: mime, data: base64 } },
+      { text: consigne_() + '\nFormat attendu (JSON) : ' + JSON.stringify(exempleVide_()) }
+    ] }],
+    generationConfig: { response_mime_type: 'application/json', temperature: 0 }
+  };
+  const r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modele) + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-goog-api-key': cle }, payload: JSON.stringify(corps)
+  });
+  const code = r.getResponseCode();
+  const rep = JSON.parse(r.getContentText() || '{}');
+  if (code !== 200) throw new Error('Gemini a répondu ' + code + ' : ' + ((rep.error && rep.error.message) || '').slice(0, 300));
+  const parts = (((rep.candidates || [])[0] || {}).content || {}).parts || [];
+  const texte = parts.map(x => x.text || '').join('').replace(/^```(json)?|```$/g, '').trim();
+  return JSON.parse(texte);
+}
+
+function exempleVide_() {
+  return { numero_document: '', date: 'AAAA-MM-JJ', fournisseur: '', montant_total: 0, devise: 'USD', ligne_budgetaire: '',
+    demandeur: '', service: '', objet: '', date_validation: '', remarques: '', lisibilite: 'bonne|moyenne|mauvaise',
+    lignes: [{ designation: '', qte: 0, prix_unitaire: 0, prix_total: 0, reference: '', conditionnement: '' }] };
+}
+
+/** Normalise la réponse de l'IA et calcule quelques contrôles utiles à l'écran de vérification. */
+function nettoyer_(o) {
+  o = o || {};
+  const n = v => (v === null || v === undefined || v === '' || isNaN(Number(v))) ? null : Number(v);
+  const s = v => (v === null || v === undefined) ? '' : String(v).trim();
+  const lignes = (Array.isArray(o.lignes) ? o.lignes : []).map(l => ({
+    designation: s(l.designation), qte: n(l.qte), prix_unitaire: n(l.prix_unitaire), prix_total: n(l.prix_total),
+    reference: s(l.reference), conditionnement: s(l.conditionnement)
+  })).filter(l => l.designation);
+  const somme = lignes.reduce((t, l) => t + (l.prix_total != null ? l.prix_total : (l.qte || 0) * (l.prix_unitaire || 0)), 0);
+  const total = n(o.montant_total);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(s(o.date)) ? s(o.date) : '';
+  const dv = /^\d{4}-\d{2}-\d{2}$/.test(s(o.date_validation)) ? s(o.date_validation) : '';
+  return {
+    numero_document: s(o.numero_document), date: date, fournisseur: s(o.fournisseur),
+    montant_total: total != null ? total : (somme || null), devise: s(o.devise).toUpperCase() || 'USD',
+    ligne_budgetaire: s(o.ligne_budgetaire), demandeur: s(o.demandeur), service: s(o.service), objet: s(o.objet),
+    date_validation: dv, lignes: lignes, remarques: s(o.remarques), lisibilite: s(o.lisibilite) || 'moyenne',
+    controle: { somme_lignes: Math.round(somme * 100) / 100,
+                ecart: total != null ? Math.round((total - somme) * 100) / 100 : null }
+  };
+}

@@ -1,0 +1,37 @@
+name: Dépenses — publication de l'application
+
+# Publie le dossier depenses/app sur GitHub Pages :
+# https://newisdartagnan.github.io/app/
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'depenses/app/**'
+      - '.github/workflows/depenses-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Numéro de version du cache hors ligne
+        run: sed -i "s/depenses-v1/depenses-${GITHUB_SHA::7}/" depenses/app/sw.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: depenses/app
+      - id: deploiement
+        uses: actions/deploy-pages@v4

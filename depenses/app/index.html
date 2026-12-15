@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dépenses – Bons de commande</title>
+  <meta name="theme-color" content="#0f4c81">
+  <meta name="description" content="Suivi des dépenses et des bons de commande pour la direction financière.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barre">
+    <h1 id="titre">Dépenses</h1>
+    <span id="etat" class="etat" hidden></span>
+    <button id="btn-actualiser" class="icone" aria-label="Actualiser" title="Actualiser">⟳</button>
+  </header>
+
+  <main id="vue" tabindex="-1"></main>
+
+  <nav class="onglets" aria-label="Navigation">
+    <a href="#tableau" data-vue="tableau"><span aria-hidden="true">📊</span>Tableau</a>
+    <a href="#bons" data-vue="bons"><span aria-hidden="true">📄</span>Bons</a>
+    <a href="#nouveau" data-vue="nouveau" class="principal"><span aria-hidden="true">📷</span>Nouveau</a>
+    <a href="#reglages" data-vue="reglages"><span aria-hidden="true">⚙️</span>Réglages</a>
+  </nav>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
