@@ -50,8 +50,24 @@ function onOpen() {
 }
 
 /** À lancer une fois : ajoute les colonnes, la liste des statuts et une synthèse dynamique. */
+/**
+ * Adapte une formule écrite avec des virgules à la langue du classeur : un classeur en français
+ * attend des points-virgules (sinon #ERROR!). Les virgules entre guillemets ne sont pas touchées.
+ */
+function fx_(ss, formule) {
+  const langue = String(ss.getSpreadsheetLocale() || 'en').slice(0, 2).toLowerCase();
+  if (['en', 'ja', 'zh', 'ko', 'th', 'he', 'hi', 'ms', 'tl', 'ga', 'sw'].indexOf(langue) >= 0) return formule;
+  let dansTexte = false, out = '';
+  for (const c of formule) {
+    if (c === '"') dansTexte = !dansTexte;
+    out += (c === ',' && !dansTexte) ? ';' : c;
+  }
+  return out;
+}
+
 function preparerClasseur() {
   const ss = classeur_();
+  const F = f => fx_(ss, f);
   const bons = ss.getSheetByName(FEUILLE_BONS);
   const lignes = ss.getSheetByName(FEUILLE_LIGNES);
   if (!bons || !lignes) throw new Error('Feuilles « Bons » et « Lignes » introuvables. Attachez le script au bon classeur.');
@@ -62,8 +78,8 @@ function preparerClasseur() {
     .setFontWeight('bold');
 
   // Totaux en haut, sans plage figée à 1 048 576 lignes
-  bons.getRange('B2').setFormula('=SUM(D6:D)-SUMIFS(D6:D,E6:E,"Annulé")-SUMIFS(D6:D,E6:E,"En attente")');
-  bons.getRange('B3').setFormula('=IF(B1="","Saisir le budget en B1",B1-B2)');
+  bons.getRange('B2').setFormula(F('=SUM(D6:D)-SUMIFS(D6:D,E6:E,"Annulé")-SUMIFS(D6:D,E6:E,"En attente")'));
+  bons.getRange('B3').setFormula(F('=IF(B1="","Saisir le budget en B1",B1-B2)'));
 
   // Liste déroulante des statuts sur toute la colonne
   let opt = ss.getSheetByName(FEUILLE_OPTIONS);
@@ -87,15 +103,15 @@ function preparerClasseur() {
   syn.getRange('A1').setValue('Dépenses par fournisseur (feuille Lignes)').setFontWeight('bold');
   syn.getRange('A2:C2').setValues([['Total', '=SUM(Lignes!E2:E)', '']]).setFontWeight('bold');
   syn.getRange('A4:C4').setValues([['Fournisseur', 'Montant (USD)', 'Part']]).setFontWeight('bold');
-  syn.getRange('A5').setFormula('=IFERROR(SORT(UNIQUE(FILTER(Lignes!F2:F,Lignes!F2:F<>""))),"")');
-  syn.getRange('B5').setFormula('=ARRAYFORMULA(IF(A5:A="",,SUMIF(Lignes!F2:F,A5:A,Lignes!E2:E)))');
-  syn.getRange('C5').setFormula('=ARRAYFORMULA(IF(A5:A="",,IF($B$2=0,0,B5:B/$B$2)))');
+  syn.getRange('A5').setFormula(F('=IFERROR(SORT(UNIQUE(FILTER(Lignes!F2:F,Lignes!F2:F<>""))),"")'));
+  syn.getRange('B5').setFormula(F('=ARRAYFORMULA(IF(A5:A="",,SUMIF(Lignes!F2:F,A5:A,Lignes!E2:E)))'));
+  syn.getRange('C5').setFormula(F('=ARRAYFORMULA(IF(A5:A="",,IF($B$2=0,0,B5:B/$B$2)))'));
   syn.getRange('E1').setValue('Engagé par statut (feuille Bons)').setFontWeight('bold');
   syn.getRange('E4:F4').setValues([['Statut', 'Montant (USD)']]).setFontWeight('bold');
-  syn.getRange(5, 5, STATUTS.length, 2).setValues(STATUTS.map((s, i) => [s, '=SUMIF(Bons!E6:E,E' + (5 + i) + ',Bons!D6:D)']));
+  syn.getRange(5, 5, STATUTS.length, 2).setValues(STATUTS.map((s, i) => [s, F('=SUMIF(Bons!E6:E,E' + (5 + i) + ',Bons!D6:D)')]));
   syn.getRange('H1').setValue('Par ligne budgétaire').setFontWeight('bold');
   syn.getRange('H4:I4').setValues([['Ligne', 'Montant (USD)']]).setFontWeight('bold');
-  syn.getRange('H5').setFormula('=IFERROR(QUERY(Bons!A6:G,"select G, sum(D) where A is not null and E <> \'Annulé\' group by G label sum(D) \'\'",0),"")');
+  syn.getRange('H5').setFormula(F('=IFERROR(QUERY(Bons!A6:G,"select G, sum(D) where A is not null and E <> \'Annulé\' and E <> \'En attente\' group by G label sum(D) \'\'",0),"")'));
   syn.getRange('K1').setValue('Contrôle').setFontWeight('bold');
   syn.getRange('K2:L4').setValues([
     ['Total des bons (feuille Bons)', '=SUM(Bons!D6:D)'],
@@ -245,7 +261,9 @@ function lireDonnees_() {
     });
   }
   return { budget: typeof budget === 'number' ? budget : null, bons: bons, lignes: lignes, statuts: STATUTS,
-           maj: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss") };
+           maj: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd'T'HH:mm:ss"),
+           classeur: { nom: ss.getName(), url: ss.getUrl(),
+                       xlsx: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx' } };
 }
 
 function dateIso_(v, tz, avecHeure) {
@@ -293,7 +311,7 @@ function enregistrerBon_(req) {
     let max = 0, ligneLibre = PREMIERE_LIGNE_BONS;
     nums.forEach((r, i) => {
       if (r[0] !== '') ligneLibre = PREMIERE_LIGNE_BONS + i + 1;
-      const m = String(r[0]).match(/(\d+)\s*$/);
+      const m = String(r[0]).trim().match(/^BC-(\d+)$/i);   // ignore « Facture … », « BC Examen externe », etc.
       if (m) max = Math.max(max, Number(m[1]));
     });
     const numero = (b.numero && String(b.numero).trim()) || ('BC-' + String(max + 1).padStart(2, '0'));

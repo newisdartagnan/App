@@ -360,7 +360,7 @@ window.DEMO = {
   async function lireServeur() {
     try {
       const j = await api('lire');
-      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj };
+      donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj, classeur: j.classeur || null };
       if (!conf.demo) ecrireJSON(CLE_CACHE, donnees);
       charger._t = Date.now();
       horsLigne = false;
@@ -865,6 +865,15 @@ window.DEMO = {
         <p class="sous">Données fictives, rien n’est envoyé au classeur.</p>
         <button class="btn second large" id="demo">${conf.demo ? 'Quitter le mode démonstration' : 'Essayer avec des données fictives'}</button>
       </section>
+      ${!conf.demo && donnees && donnees.classeur ? `<section class="carte">
+        <h2>Le classeur</h2>
+        <p class="sous">Toutes les données de l’application sont dans le classeur « ${esc(donnees.classeur.nom)} » (feuilles Bons, Lignes et Synthèse).</p>
+        <div class="actions">
+          <a class="btn large" href="${esc(donnees.classeur.url)}" target="_blank" rel="noopener">📗 Ouvrir dans Google Sheets</a>
+          <a class="btn second large" href="${esc(donnees.classeur.xlsx)}" target="_blank" rel="noopener">⬇️ Télécharger en Excel (.xlsx)</a>
+        </div>
+        <p class="sous">Il faut être connecté au compte Google avec lequel le classeur a été partagé.</p>
+      </section>` : ''}
       <section class="carte">
         <h2>Installer sur le téléphone</h2>
         ${GAS ? `<ol class="sous etapes">
