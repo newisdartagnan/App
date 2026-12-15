@@ -104,8 +104,24 @@
   /* ───────── Routage ───────── */
   const VUES = { tableau: vueTableau, bons: vueBons, bon: vueBon, nouveau: vueNouveau, reglages: vueReglages };
 
+  // Dans Google Apps Script, la page vit dans un cadre où l'adresse (#…) n'est pas fiable :
+  // la navigation est alors gardée en mémoire.
+  let hashInterne = '';
+  function hashActuel() { return GAS ? hashInterne : location.hash.slice(1); }
+  function aller(h) {
+    if (GAS) { hashInterne = h; route(); }
+    else if (location.hash.slice(1) === h) route();
+    else location.hash = h;
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    e.preventDefault();
+    aller(a.getAttribute('href').slice(1));
+  });
+
   function route() {
-    const [nom, arg] = (location.hash.slice(1) || 'tableau').split('/');
+    const [nom, arg] = (hashActuel() || 'tableau').split('/');
     const configure = conf.demo || (branche() && conf.code);
     const cible = !configure && nom !== 'reglages' ? 'reglages' : (VUES[nom] ? nom : 'tableau');
     document.querySelectorAll('.onglets a').forEach(a => a.classList.toggle('actif', a.dataset.vue === (cible === 'bon' ? 'bons' : cible)));
@@ -215,7 +231,7 @@
       <p class="sous">Mis à jour : ${esc((d.maj || '').replace('T', ' ').slice(0, 16))}</p>`;
 
     $vue.querySelectorAll('[data-periode]').forEach(b => b.onclick = () => { periode = b.dataset.periode; vueTableau(); });
-    $vue.querySelectorAll('.tuile').forEach(b => b.onclick = () => { filtreStatut = b.dataset.statut; location.hash = 'bons'; });
+    $vue.querySelectorAll('.tuile').forEach(b => b.onclick = () => { filtreStatut = b.dataset.statut; aller('bons'); });
   }
 
   function tableauChiffres(eng) {
@@ -501,7 +517,7 @@
         charger._t = 0;
         toast('Bon ' + r.numero + ' enregistré.');
         await charger(true).catch(() => {});
-        location.hash = 'bon/' + encodeURIComponent(r.numero);
+        aller('bon/' + encodeURIComponent(r.numero));
       } catch (e) {
         bouton.disabled = false; bouton.textContent = '✅ Enregistrer dans le classeur';
         toast('Échec : ' + e.message, 6000);
@@ -585,7 +601,7 @@
         donnees = null; localStorage.removeItem(CLE_CACHE); charger._t = 0;
         res.innerHTML = `<div class="alerte ok">Connecté au classeur « ${esc(r.classeur)} ». Lecture des bons : ${esc(r.ia)}.</div>`;
         majEtat();
-        setTimeout(() => { location.hash = 'tableau'; }, 900);
+        setTimeout(() => aller('tableau'), 900);
       } catch (err) {
         Object.assign(conf, ancien);
         res.innerHTML = `<div class="alerte erreur">${esc(err.message)}</div>`;
@@ -601,7 +617,7 @@
     $vue.querySelector('#demo').onclick = () => {
       conf.demo = !conf.demo; ecrireJSON(CLE_CONF, conf);
       donnees = conf.demo ? null : lireJSON(CLE_CACHE); charger._t = 0; majEtat();
-      location.hash = conf.demo ? 'tableau' : 'reglages'; route();
+      aller(conf.demo ? 'tableau' : 'reglages');
     };
     const deco = $vue.querySelector('#deco');
     if (deco) deco.onclick = () => {
@@ -620,4 +636,5 @@
 
   majEtat();
   route();
+  window.__depensesOK = true;
 })();
