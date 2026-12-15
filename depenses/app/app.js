@@ -77,8 +77,29 @@
     return Promise.reject(new Error('Action inconnue'));
   }
 
+  // Les données déjà connues s'affichent tout de suite ; la mise à jour se fait en arrière-plan.
+  // charger._t = 0 force une lecture complète (après un enregistrement, par exemple).
   async function charger(forcer) {
-    if (!forcer && donnees && Date.now() - (charger._t || 0) < 60000) return donnees;
+    if (!forcer && donnees && charger._t) {
+      if (Date.now() - charger._t > 60000) rafraichirFond();
+      return donnees;
+    }
+    return telecharger();
+  }
+  let lectureEnCours = null;
+  function telecharger() {
+    if (!lectureEnCours) lectureEnCours = lireServeur().finally(() => { lectureEnCours = null; });
+    return lectureEnCours;
+  }
+  function rafraichirFond() {
+    if (lectureEnCours) return;
+    const avant = JSON.stringify(donnees);
+    telecharger().then(d => {
+      const nom = (hashActuel() || 'tableau').split('/')[0];
+      if (JSON.stringify(d) !== avant && ['tableau', 'bons', 'bon'].includes(nom)) { const y = window.scrollY; route(); window.scrollTo(0, y); }
+    }).catch(() => {});
+  }
+  async function lireServeur() {
     try {
       const j = await api('lire');
       donnees = { budget: j.budget, bons: j.bons, lignes: j.lignes, statuts: j.statuts, maj: j.maj };
@@ -129,7 +150,12 @@
     Promise.resolve(VUES[cible](arg ? decodeURIComponent(arg) : '')).catch(erreurVue);
   }
   window.addEventListener('hashchange', route);
-  document.getElementById('btn-actualiser').addEventListener('click', () => { charger._t = 0; route(); });
+  document.getElementById('btn-actualiser').addEventListener('click', () => {
+    if (!(conf.demo || (branche() && conf.code))) return route();
+    chargement('Actualisation…');
+    charger._t = 0;
+    route();
+  });
 
   function chargement(msg) { $vue.innerHTML = `<div class="chargement"><span class="rouage"></span><p>${esc(msg || 'Chargement…')}</p></div>`; }
   function erreurVue(e) {
@@ -355,11 +381,14 @@
     const surFichier = async e => {
       const f = e.target.files && e.target.files[0];
       if (!f) return;
+      const zone = $vue.querySelector('#apercu');
+      zone.innerHTML = '<div class="chargement"><span class="rouage"></span><p>Préparation de la photo…</p></div>';
+      await new Promise(ok => requestAnimationFrame(() => setTimeout(ok, 30)));   // laisse l'indicateur s'afficher
       try {
         const p = await preparerFichier(f);
         brouillon = { etape: 'photo', photo: p };
         afficherApercu();
-      } catch (err) { toast(err.message, 5000); }
+      } catch (err) { zone.innerHTML = ''; toast(err.message, 5000); }
     };
     $vue.querySelector('#cam').onchange = surFichier;
     $vue.querySelector('#fic').onchange = surFichier;
@@ -535,7 +564,7 @@
     return isNaN(n) ? 0 : n;
   }
 
-  /** Réduit la photo (max 2000 px, JPEG) pour un envoi rapide ; les PDF passent tels quels. */
+  /** Réduit la photo (max 1600 px, JPEG) pour un envoi rapide ; les PDF passent tels quels. */
   async function preparerFichier(f) {
     const enBase64 = blob => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = ko; r.readAsDataURL(blob); });
     if (f.type === 'application/pdf') {
@@ -544,7 +573,7 @@
     }
     if (!f.type.startsWith('image/')) throw new Error('Choisissez une image ou un PDF.');
     const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('Image illisible (format non pris en charge ?).')); i.src = URL.createObjectURL(f); });
-    const max = 2000, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const max = 1600, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -580,7 +609,12 @@
       </section>
       <section class="carte">
         <h2>Installer sur le téléphone</h2>
-        <p class="sous">Dans Chrome : menu ⋮ puis « Ajouter à l’écran d’accueil » (ou « Installer l’application »). L’icône « Dépenses » apparaît alors avec les autres applications.</p>
+        ${GAS ? `<ol class="sous etapes">
+          <li>Ouvrez cette page dans <b>Chrome</b>.</li>
+          <li>Touchez le menu <b>⋮</b> (en haut à droite).</li>
+          <li>Choisissez <b>« Ajouter à l’écran d’accueil »</b>, puis <b>« Ajouter »</b> (ou « Créer un raccourci »).</li>
+          <li>L’icône <b>Dépenses</b> apparaît sur l’écran d’accueil : c’est elle qu’il faut utiliser ensuite. Le code d’accès reste mémorisé.</li>
+        </ol>` : `<p class="sous">Dans Chrome : menu ⋮ puis « Ajouter à l’écran d’accueil » (ou « Installer l’application »). L’icône « Dépenses » apparaît alors avec les autres applications.</p>`}
         <button class="btn second large" id="installer" hidden>Installer l’application</button>
       </section>
       ${branche() && conf.code ? '<button class="btn second large" id="deco">Se déconnecter de cet appareil</button>' : ''}`;
@@ -634,6 +668,8 @@
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitInstall = e; });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
+  // Au lancement, afficher tout de suite les dernières données connues puis les mettre à jour.
+  if (donnees && !conf.demo) charger._t = 1;
   majEtat();
   route();
   window.__depensesOK = true;
