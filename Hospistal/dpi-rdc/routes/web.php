@@ -621,6 +621,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Statistiques de pilotage
     Route::get('/statistiques', [StatistiqueController::class, 'index'])->name('statistiques.index');
+    Route::get('/statistiques/dossiers', [StatistiqueController::class, 'dossiers'])->name('statistiques.dossiers');
 
     // Le registre nutritionnel : UNTA, UNTI et UNS. Il tenait sur des fiches
     // cartonnées et se recomptait à la main le 30 du mois.

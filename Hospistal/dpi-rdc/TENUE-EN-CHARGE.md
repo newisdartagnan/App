@@ -20,7 +20,8 @@ chaque page GET de l'application chronométrée (148 pages).
 | Analyse de l'attente | 19 s | 1,4 s |
 | Ordonnances (pharmacie) | 10 s, puis erreur | 0,13 s |
 | Rapport SNIS du mois | 8,8 s | 3,1 s |
-| Statistiques | 7,6 s | 1,3 s |
+| Statistiques du mois | 7,6 s | 0,5 s |
+| Statistiques d'une année, comparée à la précédente | — | 0,3 à 2,3 s selon l'onglet |
 | Recherche globale | 1,3 s | 0,1 s |
 
 Les autres pages répondent en moins de 0,4 s (médiane : 72 ms).

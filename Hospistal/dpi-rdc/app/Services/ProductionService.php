@@ -35,6 +35,9 @@ class ProductionService
     /** Un taux nul viendrait d'une reprise de données : il vaut un. */
     private const TAUX = 'COALESCE(NULLIF(f.taux_change, 0), 1)';
 
+    /** Le net d'une facture de factureNet(), à placer dans SUM(). */
+    public const NET = '(f.total_ttc - COALESCE(a.total, 0)) * '.self::TAUX;
+
     /**
      * Totaux de la période, lus sur l'en-tête des factures.
      *
@@ -132,10 +135,21 @@ class ProductionService
         });
     }
 
+    /**
+     * Factures et leurs avoirs, pour tracer le facturé net dans le temps : à
+     * borner sur f.date_facture et à sommer avec NET.
+     */
+    public function factureNet(): Builder
+    {
+        return DB::table('factures AS f')->where('f.statut', '<>', 'brouillon')
+            ->leftJoinSub(DB::table('avoirs')->selectRaw('facture_id, SUM(montant_total) AS total')->groupBy('facture_id'), 'a', 'a.facture_id', '=', 'f.id');
+    }
+
+    /** Deux dates, ou deux instants pour s'arrêter à une heure précise. */
     private function factures(string $du, string $au): Builder
     {
         return DB::table('factures AS f')
-            ->whereBetween('f.date_facture', [$du.' 00:00:00', $au.' 23:59:59.999'])
+            ->whereBetween('f.date_facture', [strlen($du) > 10 ? $du : $du.' 00:00:00', strlen($au) > 10 ? $au : $au.' 23:59:59.999'])
             ->where('f.statut', '<>', 'brouillon');
     }
 
