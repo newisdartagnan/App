@@ -247,7 +247,7 @@ class PilotageService
 
         return Graphique::carte('Occupation par service', 'Service', array_column($points, 'court'), $lignes, 'pourcent', [
             'colonnesLongues' => array_column($points, 'long'), 'paliers' => [25, 50, 75, 100], 'large' => true, 'bulles' => $bulles, 'liens' => $liens,
-            'legende' => ['vide', 'moins de 25 %', '25 à 50 %', '50 à 75 %', '75 à 100 %', 'complet'],
+            'legende' => ['vide', 'moins de 25 %', '25 à 50 %', '50 à 75 %', '75 à 100 %', 'complet ou au-delà'],
             'aide' => 'Patients présents à minuit, rapportés aux lits d\'aujourd\'hui. Les transferts d\'un service à l\'autre sont suivis.',
             'note' => $ailleurs > 0 ? Montant::nombre($ailleurs).' journée(s) dans un service sans lit enregistré.' : null,
         ]);
