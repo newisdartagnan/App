@@ -15,7 +15,7 @@ class ReceptionStock extends Model
 
     protected $fillable = [
         'numero', 'commande_id', 'fournisseur_id', 'officine_id', 'origine', 'date_reception',
-        'numero_bon_livraison', 'numero_facture_fournisseur', 'devise', 'montant_total', 'montant_paye',
+        'numero_bon_livraison', 'numero_facture_fournisseur', 'devise', 'taux_change', 'montant_total', 'montant_paye',
         'observations', 'user_id',
     ];
 

@@ -300,6 +300,19 @@
     color: oklch(62% 0.018 256);
 }
 
+/* Le texte foncé des alertes et des étiquettes se pose sur un aplat devenu
+   sombre : il s'éclaircit, à l'écran seulement. Les fonds du même ton
+   (la barre du haut, les boutons) gardent leur couleur. */
+@media screen {
+    :root[data-theme='sombre'] :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) { color: oklch(83% 0.120 78); }
+    :root[data-theme='sombre'] :is(.text-red-700, .text-red-800, .text-red-900) { color: oklch(78% 0.115 25); }
+    :root[data-theme='sombre'] :is(.text-green-800, .text-green-900) { color: oklch(80% 0.120 155); }
+    :root[data-theme='sombre'] :is(.text-blue-700, .text-blue-800, .text-blue-900):not(.bg-blue-200) { color: oklch(77% 0.100 258); }
+    /* « Blanc » nomme ici le fond des cartes : le texte blanc, lui, reste blanc. */
+    :root[data-theme='sombre'] .text-white { color: oklch(98% 0 0); }
+    :root[data-theme='sombre'] .text-blue-100 { color: oklch(92% 0.035 258); }
+}
+
 /* ── Contraste : le plein soleil et la vue basse ───────────────────
    Noir sur blanc, sans demi-teinte, et des bordures qu'on voit. Pour un
    poste près d'une fenêtre, ou pour qui distingue mal les nuances. */
@@ -354,6 +367,53 @@
     border-width: 2px;
     border-color: oklch(18% 0 0);
 }
+
+/* ═══════════════════════════════════════════════════════════════════
+   Tableaux de chiffres et graphiques de gestion.
+
+   Comptabilité, paie et budget alignent des colonnes de montants : mêmes
+   chiffres à chasse fixe partout, en-têtes et totaux qui se détachent.
+
+   Les trois couleurs suivent toujours la même chose : le bleu est
+   l'assurance, l'orange le ticket modérateur, le vert d'eau le patient
+   payant. Elles sont choisies pour rester distinctes aux yeux daltoniens,
+   et une légende écrite les accompagne toujours.
+   ═══════════════════════════════════════════════════════════════════ */
+:root {
+    --graph-assurance: #257de0;
+    --graph-ticket: #f47230;
+    --graph-payant: #00b894;
+}
+
+:root[data-theme='sombre'] {
+    --graph-assurance: #338ced;
+    --graph-ticket: #e76624;
+    --graph-payant: #00a888;
+}
+
+/* Dans une grille, un tableau large défile dans sa carte au lieu d'élargir la page. */
+.dpi-carte, form:has(> .dpi-carte) { min-width: 0; }
+
+.dpi-tableau { width: 100%; font-size: .875rem; border-collapse: collapse; }
+.dpi-tableau th { text-align: left; font-weight: 600; color: var(--color-gray-600); background: var(--color-gray-50); padding: .5rem .75rem; vertical-align: bottom; }
+.dpi-tableau td { padding: .5rem .75rem; vertical-align: top; border-top: 1px solid var(--color-gray-100); }
+.dpi-tableau tr:has(input, select, .graph-barre, [role='img']) > td { vertical-align: middle; }
+.dpi-tableau .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dpi-tableau tbody tr:hover > td { background: var(--color-gray-50); }
+.dpi-tableau tfoot td, .dpi-tableau tr.total td { font-weight: 700; background: var(--color-gray-50); border-top: 2px solid var(--color-gray-300); }
+
+.graph-colonnes { display: flex; align-items: flex-end; gap: 6px; height: 11rem; border-bottom: 1px solid var(--color-gray-300); }
+.graph-colonne { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.graph-pile { width: 100%; max-width: 26px; display: flex; flex-direction: column-reverse; gap: 2px; }
+.graph-pile > span { display: block; min-height: 1px; }
+.graph-pile > span:last-child { border-radius: 4px 4px 0 0; }
+.graph-colonne:hover, .graph-colonne:focus-visible { background: var(--color-gray-50); outline: none; }
+.graph-bulle { display: none; position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 20; background: #111827; color: #fff; font-size: .75rem; line-height: 1.5; padding: .5rem .75rem; border-radius: .5rem; white-space: nowrap; box-shadow: 0 8px 20px rgba(15, 23, 42, .3); }
+.graph-colonne:hover .graph-bulle, .graph-colonne:focus-visible .graph-bulle { display: block; }
+.graph-colonne:nth-child(-n+3) .graph-bulle { left: 0; transform: none; }
+.graph-colonne:nth-last-child(-n+3) .graph-bulle { left: auto; right: 0; transform: none; }
+.graph-barre { display: flex; gap: 2px; height: 12px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.graph-puce { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
 
 /*
    L'impression ne suit jamais le thème.

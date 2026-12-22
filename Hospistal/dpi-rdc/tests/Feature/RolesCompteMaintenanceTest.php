@@ -99,19 +99,19 @@ class RolesCompteMaintenanceTest extends TestCase
 
     public function test_un_agent_cumule_plusieurs_roles_et_une_fonction_libre_donne_ses_droits(): void
     {
-        Role::create(['name' => 'comptable', 'guard_name' => 'web', 'libelle' => 'Comptable'])
+        Role::create(['name' => 'econome', 'guard_name' => 'web', 'libelle' => 'Économe'])
             ->givePermissionTo('finance.view');
         $agent = $this->agent(['infirmier']);
 
-        $this->get(route('utilisateurs.edit', $agent))->assertOk()->assertSee('Comptable');
+        $this->get(route('utilisateurs.edit', $agent))->assertOk()->assertSee('Économe');
 
-        $this->post(route('utilisateurs.update', $agent), ['roles' => ['medecin', 'radiologue', 'comptable']])
+        $this->post(route('utilisateurs.update', $agent), ['roles' => ['medecin', 'radiologue', 'econome']])
             ->assertSessionHas('success');
 
         $agent->refresh();
-        $this->assertTrue($agent->hasAllRoles(['medecin', 'radiologue', 'comptable']));
+        $this->assertTrue($agent->hasAllRoles(['medecin', 'radiologue', 'econome']));
         $this->assertTrue($agent->can('finance.view'));
-        $this->assertStringContainsString('Comptable', $agent->libelleRoles());
+        $this->assertStringContainsString('Économe', $agent->libelleRoles());
 
         $this->get(route('utilisateurs.index', ['recherche' => $agent->email]))
             ->assertOk()->assertSee($agent->nom_complet)->assertSee('Activités');

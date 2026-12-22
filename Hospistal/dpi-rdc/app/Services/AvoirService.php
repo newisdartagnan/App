@@ -452,7 +452,7 @@ class AvoirService
 
             $credit->increment('montant_rembourse', $reste);
             $credit->increment('montant_rembourse_cdf', $credit->resteDisponibleCdf());
-            $credit->update(['reference_paiement' => $reference ?: $credit->reference_paiement]);
+            $credit->update(['reference_paiement' => $reference ?: $credit->reference_paiement, 'rembourse_le' => now()]);
             $credit->refresh()->rafraichirStatut();
 
             return $reste;

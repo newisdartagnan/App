@@ -5,6 +5,7 @@
             ['finance.tableau', 'Tableau de bord', 'finance.tableau'],
             ['finance.depenses', 'Dépenses', 'finance.depenses*'],
             ['finance.comptes', 'Trésorerie', 'finance.comptes*'],
+            ['finance.previsions', 'Prévisions', 'finance.previsions'],
             ['finance.budget', 'Budget', 'finance.budget*'],
             ['finance.resultat', 'Résultat & clôture', 'finance.resultat*'],
         ] as [$r, $lib, $motif])

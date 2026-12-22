@@ -19,6 +19,7 @@ use App\Models\ReglementConvention;
 use App\Models\Visit;
 use App\Observers\AuditObserver;
 use App\Observers\JournalFinancierObserver;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -45,6 +46,10 @@ class AppServiceProvider extends ServiceProvider
             return $this->whereBetween($colonne, [$jour->copy()->startOfDay(), $jour->copy()->endOfDay()]);
         });
 
+        // Les montants s'écrivent partout pareil : @fc(1250) → 1 250 FC.
+        Blade::directive('fc', fn (string $e) => "<?php echo \\App\\Support\\Montant::fc({$e}); ?>");
+        Blade::directive('nb', fn (string $e) => "<?php echo \\App\\Support\\Montant::ouTiret({$e}); ?>");
+
         // Le journal d'activité : chaque geste clinique garde son auteur.
         // C'est lui que lit la page « Activités » d'un utilisateur.
         foreach ([
@@ -55,6 +60,10 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\Vaccination::class, \App\Models\RendezVous::class,
             \App\Models\NoteEvolution::class, \App\Models\ActeClinique::class,
             \App\Models\TransfertService::class,
+            // Personnel, paie et livres : qui a changé quoi se retrouve aussi.
+            \App\Models\Agent::class, \App\Models\CategorieAgent::class, \App\Models\BaremeCategorie::class,
+            \App\Models\PeriodePaie::class, \App\Models\AvanceSalaire::class, \App\Models\AbsenceAgent::class,
+            \App\Models\Ecriture::class, \App\Models\Immobilisation::class, \App\Models\EngagementPaiement::class,
         ] as $modele) {
             $modele::observe(AuditObserver::class);
         }

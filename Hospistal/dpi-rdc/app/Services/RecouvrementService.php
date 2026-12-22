@@ -248,7 +248,7 @@ class RecouvrementService
     // ══════════════════════════════════════════════════════════════
 
     /** @return array{lignes: Collection, total: array<string, float>} */
-    private function balanceConventions(Collection $bordereaux, Collection $aFacturer): array
+    public function balanceConventions(Collection $bordereaux, Collection $aFacturer): array
     {
         $assurances = Assurance::whereIn('id', $bordereaux->pluck('assurance.id')->merge($aFacturer->pluck('assurance_id'))->unique())
             ->orderBy('nom')->get();

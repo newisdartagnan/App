@@ -18,6 +18,7 @@ class Depense extends Model
         'numero', 'date_depense', 'rubrique_id', 'compte_tresorerie_id', 'service_id', 'fournisseur_id', 'reception_id',
         'beneficiaire', 'libelle', 'montant', 'devise', 'taux_change', 'montant_cdf', 'mode_paiement', 'reference_piece',
         'piece_path', 'statut', 'motif_rejet', 'saisie_par', 'approuvee_par', 'approuvee_at', 'payee_par', 'payee_at',
+        'origine', 'periode_paie_id', 'categorie_agent_id', 'motif_depassement',
     ];
 
     protected function casts(): array
@@ -29,6 +30,17 @@ class Depense extends Model
     }
 
     public const STATUTS = ['en_attente' => 'En attente d\'approbation', 'approuvee' => 'Approuvée — à payer', 'payee' => 'Payée', 'rejetee' => 'Rejetée'];
+
+    /** Dépenses nées d'une paie ou d'une avance : elles suivent leur source. */
+    public const ORIGINES = [
+        'paie' => 'Salaires nets', 'cnss' => 'CNSS', 'ipr' => 'IPR', 'inpp' => 'INPP', 'onem' => 'ONEM',
+        'retenue' => 'Retenues à reverser', 'avance' => 'Avance sur salaire',
+    ];
+
+    public function periodePaie(): BelongsTo
+    {
+        return $this->belongsTo(PeriodePaie::class, 'periode_paie_id');
+    }
 
     public function rubrique(): BelongsTo
     {

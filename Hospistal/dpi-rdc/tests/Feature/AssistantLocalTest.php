@@ -52,6 +52,11 @@ class AssistantLocalTest extends TestCase
         $r = $this->demander('comment faire un inventaire du dépôt');
         $this->assertContains(route('grand-depot.tableau'), array_column($r['liens'], 1));
 
+        foreach (['où voir les créances échues ?' => 'compta.creances', 'comment préparer la paie des agents' => 'paie.index',
+            'où est le bilan comptable' => 'compta.journal', 'je cherche le budget' => 'finance.budget'] as $question => $route) {
+            $this->assertContains(route($route), array_column($this->demander($question)['liens'], 1), $question);
+        }
+
         $r = $this->demander('je cherche la sauvegarde de la base');
         $this->assertContains(route('maintenance.index'), array_column($r['liens'], 1));
     }

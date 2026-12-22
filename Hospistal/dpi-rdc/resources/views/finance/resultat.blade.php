@@ -13,6 +13,7 @@
 <div class="grid md:grid-cols-2 gap-4 items-start mb-6">
     <section class="bg-white rounded-xl shadow p-4">
         <h4 class="font-semibold text-green-800 mb-2">Recettes (encaissements)</h4>
+        <p class="text-sm text-gray-600 mb-2">@foreach($resultat['recettes_par_nature'] as $nature => $total){{ \App\Services\FinanceService::NATURES_RECETTE[$nature] ?? $nature }} : {{ $fc($total) }}{{ $loop->last ? '' : ' · ' }}@endforeach</p>
         <table class="w-full text-sm"><tbody class="divide-y">
             @forelse($resultat['recettes_par_mode'] as $mode => $total)<tr><td class="py-1">{{ \App\Models\CompteTresorerie::MODES[$mode] ?? $mode }}</td><td class="py-1 text-right">{{ $fc($total) }}</td></tr>@empty<tr><td class="py-1 text-gray-500">Aucune recette.</td></tr>@endforelse
             <tr class="font-bold"><td class="py-2">Total recettes</td><td class="py-2 text-right">{{ $fc($resultat['recettes']) }}</td></tr>

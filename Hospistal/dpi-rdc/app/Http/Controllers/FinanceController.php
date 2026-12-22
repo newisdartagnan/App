@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Budget;
+use App\Models\BudgetRecette;
 use App\Models\ClotureFinanciere;
 use App\Models\CompteTresorerie;
 use App\Models\Depense;
@@ -12,6 +13,8 @@ use App\Models\RubriqueDepense;
 use App\Models\Service;
 use App\Models\TransfertTresorerie;
 use App\Services\FinanceService;
+use App\Services\ProductionService;
+use App\Support\PlanComptable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -63,8 +66,13 @@ class FinanceController extends Controller
             return $this->csvDepenses((clone $requete)->orderBy('date_depense')->get(), $du, $au);
         }
 
+        $depenses = $requete->orderByDesc('date_depense')->orderByDesc('created_at')->paginate(30)->withQueryString();
+
         return view('finance.depenses', [
-            'depenses' => $requete->orderByDesc('date_depense')->orderByDesc('created_at')->paginate(30)->withQueryString(),
+            'depenses' => $depenses,
+            // Pour les dépenses à approuver : ce qui reste au budget.
+            'disponibles' => $depenses->where('statut', 'en_attente')->unique('rubrique_id')
+                ->mapWithKeys(fn ($d) => [$d->rubrique_id => $this->finance->disponible($d->rubrique, $d->date_depense->year)])->filter(fn ($v) => $v !== null)->all(),
             'total' => (float) (clone $requete)->where('statut', '!=', 'rejetee')->sum('montant_cdf'),
             'rubriques' => RubriqueDepense::orderBy('libelle')->get(),
             'comptes' => CompteTresorerie::where('est_actif', true)->get(),
@@ -121,11 +129,12 @@ class FinanceController extends Controller
         return redirect()->route('finance.depenses')->with('success', "Dépense {$depense->numero} enregistrée — en attente d'approbation.");
     }
 
-    public function approuver(Depense $depense): RedirectResponse
+    public function approuver(Request $request, Depense $depense): RedirectResponse
     {
         $this->autoriser('finance.valider');
+        $motif = $request->validate(['motif_depassement' => 'nullable|string|max:500'])['motif_depassement'] ?? null;
 
-        return $this->tenter(fn () => $this->finance->approuver($depense), "Dépense {$depense->numero} approuvée.");
+        return $this->tenter(fn () => $this->finance->approuver($depense, $motif), "Dépense {$depense->numero} approuvée.");
     }
 
     public function rejeter(Request $request, Depense $depense): RedirectResponse
@@ -232,7 +241,32 @@ class FinanceController extends Controller
         $this->autoriser('finance.view', 'finance.valider');
         $annee = (int) $request->query('annee', now()->year);
 
-        return view('finance.budget', ['annee' => $annee, 'lignes' => $this->finance->budget($annee)]);
+        return view('finance.budget', [
+            'annee' => $annee,
+            'lignes' => $this->finance->budget($annee),
+            'parMois' => $this->finance->depensesParMois($annee),
+            'parService' => $this->finance->depensesParService($annee),
+            'recettes' => $this->finance->budgetRecettes($annee),
+        ]);
+    }
+
+    /** Trésorerie des prochains mois. */
+    public function previsions(): View
+    {
+        $this->autoriser('finance.view', 'finance.valider', 'compta.view');
+
+        return view('finance.previsions', $this->finance->previsions());
+    }
+
+    public function enregistrerBudgetRecettes(Request $request): RedirectResponse
+    {
+        $this->autoriser('finance.valider');
+        $donnees = $request->validate(['annee' => 'required|integer|min:2020|max:2100', 'recettes' => 'array', 'recettes.*' => 'nullable|numeric|min:0']);
+        foreach (array_intersect_key($donnees['recettes'] ?? [], ProductionService::ACTES) as $type => $montant) {
+            BudgetRecette::updateOrCreate(['annee' => $donnees['annee'], 'type' => $type], ['montant_prevu_cdf' => (float) ($montant ?? 0)]);
+        }
+
+        return back()->with('success', "Objectifs de production {$donnees['annee']} enregistrés.");
     }
 
     public function enregistrerBudget(Request $request): RedirectResponse
@@ -260,7 +294,7 @@ class FinanceController extends Controller
             'libelle' => 'required|string|max:150',
             'nature' => ['required', Rule::in(array_keys(RubriqueDepense::NATURES))],
         ]);
-        RubriqueDepense::create($donnees + ['est_actif' => true]);
+        RubriqueDepense::create($donnees + ['est_actif' => true, 'compte_comptable' => PlanComptable::NATURES[$donnees['nature']] ?? null]);
 
         return back()->with('success', 'Rubrique ajoutée.');
     }

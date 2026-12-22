@@ -23,7 +23,7 @@ class MenuEtFilArianeTest extends TestCase
         'dashboard', 'login', 'rubriques.show', 'api.*', 'horizon.*', 'telescope*', 'taches.fragment',
         'messagerie.fil', 'messagerie.non-lus', 'patients.recherche', 'patients.photo', 'compte.photo',
         'patients.empreintes.image', 'examens.pdf', 'examens.piece', 'maintenance.telecharger',
-        'finance.depenses.piece', 'snis.csv', 'patients.carte', 'patients.carte-vaccination', 'hors-ligne',
+        'finance.depenses.piece', 'personnel.contrats.document', 'snis.csv', 'patients.carte', 'patients.carte-vaccination', 'hors-ligne',
         'livewire.*', 'sanctum.*', 'storage.*',
     ];
 
@@ -85,17 +85,18 @@ class MenuEtFilArianeTest extends TestCase
         $this->assertSame([], $sansRetour, 'Pages sans retour vers leur rubrique : '.implode(', ', $sansRetour));
     }
 
-    public function test_le_menu_tient_en_sept_rubriques_et_garde_tous_les_liens(): void
+    public function test_le_menu_tient_en_huit_rubriques_et_garde_tous_les_liens(): void
     {
         $this->seed();
         $this->actingAs(User::where('email', 'admin@dpi-rdc.local')->firstOrFail());
         $html = $this->get(route('dashboard'))->assertOk()->getContent();
 
         preg_match('/<nav class="dpi-nav".*?<\/nav>/s', $html, $nav);
-        $this->assertSame(6, substr_count($nav[0], 'nav-groupe'), 'Six rubriques déroulantes attendues.');
+        $this->assertSame(7, substr_count($nav[0], 'nav-groupe'), 'Sept rubriques déroulantes attendues.');
         foreach (['patients.index', 'urgences.index', 'labo.index', 'grand-depot.tableau', 'finance.tableau', 'caisse.index',
             'rapports.index', 'snis.index', 'statistiques.index', 'parametres.index', 'utilisateurs.index', 'maintenance.index',
-            'catalogue.services.index', 'taches.index', 'ambulances.index', 'recouvrement.index'] as $r) {
+            'catalogue.services.index', 'taches.index', 'ambulances.index', 'recouvrement.index',
+            'compta.tableau', 'compta.production', 'compta.creances', 'finance.budget', 'personnel.index', 'paie.index', 'compta.journal'] as $r) {
             $this->assertStringContainsString(route($r), $nav[0], "Lien perdu dans le menu : {$r}");
         }
 

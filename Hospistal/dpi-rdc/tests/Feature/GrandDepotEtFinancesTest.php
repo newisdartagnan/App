@@ -187,7 +187,7 @@ class GrandDepotEtFinancesTest extends TestCase
         $this->get(route('finance.journal', $caisse))->assertOk()->assertSee('Carburant groupe')->assertSee('Transfert vers Banque')->assertSee('20 000');
 
         $this->post(route('finance.budget.store'), ['annee' => now()->year, 'prevus' => [$rubrique->id => 60000]])->assertSessionHas('success');
-        $this->get(route('finance.budget'))->assertOk()->assertSee('50 %');
+        $this->get(route('finance.budget'))->assertOk()->assertSee("50\u{00A0}%");
         $this->get(route('finance.resultat'))->assertOk()->assertSee('70 000 FC');
         $this->get(route('finance.depenses', ['format' => 'csv']))->assertOk();
     }

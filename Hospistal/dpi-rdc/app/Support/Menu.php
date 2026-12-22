@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 /**
  * Le menu de l'application, en un seul endroit.
  *
- * Il sert trois fois : la barre de navigation (sept rubriques au lieu de
+ * Il sert trois fois : la barre de navigation (huit rubriques au lieu de
  * seize liens), la page de chaque rubrique, et le fil d'Ariane affiché en
  * tête de chaque écran — qui ramène toujours à sa rubrique. L'assistant s'en
  * sert aussi pour dire « où faire quoi ».
@@ -68,7 +68,7 @@ class Menu
             ],
             'caisse' => [
                 'libelle' => 'Caisse et finances', 'icone' => '💰',
-                'description' => 'Factures, encaissements, conventions, dépenses et trésorerie.',
+                'description' => 'Factures, encaissements, acomptes, conventions et recouvrement.',
                 'liens' => [
                     ['Guichet et factures', 'caisse.index', [], 'Factures et encaissements', 'caisse facture payer encaisser reçu', ['caisse.index', 'caisse.show', 'caisse.imprimer', 'caisse.journal'], ['facture.create', 'paiement.receive']],
                     ['Billetage de caisse', 'caisse.billetage', [], 'Arrêté de caisse par coupures', 'billetage coupure arrêté', ['caisse.billetage*'], ['paiement.receive']],
@@ -78,7 +78,22 @@ class Menu
                     ['Conventions et sociétés', 'conventions.index', [], 'Factures des conventions', 'convention société assurance mutuelle tiers payant', ['conventions.index', 'conventions.show', 'conventions.imprimer', 'bpc.*'], ['facture.create']],
                     ['Dettes à recouvrer', 'conventions.dettes', [], 'Ce que les conventions doivent', 'dette recouvrer impayé', ['conventions.dettes'], ['facture.create']],
                     ['Tableau de recouvrement', 'recouvrement.index', [], 'Relances et rejets', 'recouvrement relance rejet', ['recouvrement.*'], ['facture.annuler', 'rapport.financier.view']],
-                    ['Gestion financière', 'finance.tableau', [], 'Dépenses, trésorerie, budget, résultat', 'finance dépense trésorerie budget banque mobile money résultat clôture', ['finance.*'], ['finance.view', 'finance.depense', 'finance.valider']],
+                ],
+            ],
+            'comptabilite' => [
+                'libelle' => 'Comptabilité', 'icone' => '📒',
+                'description' => 'Production, dettes et créances, trésorerie, budget, personnel et paie.',
+                'liens' => [
+                    ['Tableau comptable', 'compta.tableau', [], 'Production, encaissements, dettes et budget du mois', 'comptabilité tableau bord ensemble', ['compta.tableau'], ['compta.view', 'rapport.financier.view']],
+                    ['Production', 'compta.production', [], 'Ce qui est facturé : assurances, ticket modérateur, patients payants', 'production chiffre affaires facturé ticket modérateur service médecin acte', ['compta.production'], ['compta.view', 'rapport.financier.view']],
+                    ['Créances échues', 'compta.creances', [], 'Qui doit à l\'hôpital, et depuis quand', 'créance échue dette patient assurance ticket modérateur balance âgée engagement échéance', ['compta.creances*', 'compta.engagements.*'], ['compta.view', 'rapport.financier.view']],
+                    ['Dettes fournisseurs', 'compta.fournisseurs', [], 'Ce que l\'hôpital doit, et quand payer', 'fournisseur dette échéance payer', ['compta.fournisseurs*'], ['compta.view', 'finance.view']],
+                    ['Budget', 'finance.budget', [], 'Prévu, engagé, dépensé, disponible', 'budget prévu réalisé rubrique dépassement disponible', ['finance.budget*'], ['finance.view', 'finance.valider']],
+                    ['Trésorerie à venir', 'finance.previsions', [], 'Entrées et sorties attendues des prochains mois', 'prévision trésorerie avenir solde', ['finance.previsions'], ['finance.view', 'finance.valider', 'compta.view']],
+                    ['Gestion financière', 'finance.tableau', [], 'Dépenses, comptes de trésorerie, clôture du mois', 'finance dépense trésorerie banque mobile money résultat clôture transfert', ['finance.*'], ['finance.view', 'finance.depense', 'finance.valider']],
+                    ['Personnel', 'personnel.index', [], 'Fiches, contrats, congés, barèmes par catégorie', 'personnel agent contrat congé absence embauche catégorie barème salaire', ['personnel.*'], ['personnel.manage', 'paie.preparer', 'paie.valider']],
+                    ['Paie', 'paie.index', [], 'Bulletins, livre de paie, CNSS et IPR, avances', 'paie salaire bulletin cnss ipr inpp onem avance net payer', ['paie.*'], ['paie.preparer', 'paie.valider']],
+                    ['Livres comptables', 'compta.journal', [], 'Journal, grand livre, balance, résultat, bilan', 'journal grand livre balance bilan résultat écriture compte plan comptable immobilisation amortissement', ['compta.*'], ['compta.view']],
                 ],
             ],
             'pilotage' => [
@@ -112,6 +127,7 @@ class Menu
                 'description' => 'Votre compte, votre messagerie, vos notifications.',
                 'cache' => true,
                 'liens' => [
+                    ['Mon dossier', 'compte.dossier', [], 'Bulletins de paie, congés, avances', 'bulletin paie salaire congé avance dossier', ['compte.dossier', 'compte.bulletin'], null],
                     ['Mon compte', 'compte.index', [], 'Photo, mot de passe, rôles et permissions', 'compte profil mot de passe photo', ['compte.*'], null],
                     ['Chat', 'messagerie.index', [], 'Messages entre agents', 'message chat écrire', ['messagerie.*'], null],
                     ['Notifications', 'notifications.index', [], 'Résultats prêts, alertes', 'notification alerte', ['notifications.*'], null],
@@ -168,13 +184,15 @@ class Menu
     {
         $resultat = [];
         $courante = self::routeCourante();
+        // Un écran n'allume qu'un lien : le premier qui le revendique.
+        $lienCourant = self::rattachement($courante)['lien'] ?? null;
         foreach (self::definition() as $cle => $rubrique) {
             $liens = collect($rubrique['liens'])
                 ->filter(fn ($l) => Route::has($l[1]) && self::autorise($user, $l))
                 ->map(fn ($l) => (object) [
                     'libelle' => $l[0], 'route' => $l[1], 'url' => route($l[1], $l[2]),
                     'description' => $l[3], 'mots' => $l[4], 'motifs' => $l[5],
-                    'actif' => $courante !== null && \Illuminate\Support\Str::is($l[5], $courante),
+                    'actif' => $lienCourant === $l[0] && \Illuminate\Support\Str::is($l[5], $courante),
                 ])->values()->all();
             if ($liens !== []) {
                 $resultat[$cle] = [
