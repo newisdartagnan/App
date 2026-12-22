@@ -2,14 +2,30 @@
 
 Tout se trouve dans la rubrique **📒 Comptabilité** du menu.
 
+## Installation
+
+L'application tourne dans Docker : les commandes se lancent depuis le dossier `dpi-rdc` du poste.
+
+**1. Sauvegarder la base.** *Administration › Maintenance › Sauvegarder maintenant*. Le fichier `dpi_<ESTABLISHMENT_CODE>_<date>_<heure>.dump` arrive dans `storage/app/sauvegardes`. Le copier sur un autre support, et garder avec lui la ligne `APP_KEY` du `.env` : sans elle, les données chiffrées des patients restent illisibles.
+
+**2. Mettre à jour.**
+
+```bash
+git pull origin main
+docker compose up -d --force-recreate
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan optimize:clear
+```
+
+La migration crée les tables, les catégories d'agents, le plan de comptes, et les rôles *Comptable* et *Gestionnaire du personnel*. Elle n'efface aucune donnée.
+
 ## Mise en route
 
-1. `php artisan migrate` crée les tables, les catégories d'agents, le plan de comptes, et les rôles *Comptable* et *Gestionnaire du personnel*.
-2. **Gestion financière › Trésorerie** : saisir le solde de départ de la caisse, de la banque et du mobile money.
-3. **Personnel** : « Ouvrir leurs fiches » crée une fiche pour chaque compte existant ; corriger la catégorie proposée.
-4. **Personnel › Catégories et barèmes** : fixer le salaire et les primes de chaque catégorie. Rien n'est prérempli : ces montants appartiennent à l'hôpital.
-5. **Paie › Taux et cotisations** : comparer CNSS, IPR, INPP et ONEM aux textes en vigueur, puis cocher la confirmation. **Aucune paie ne se valide avant.**
-6. **Budget** : saisir le montant prévu par rubrique et les objectifs de production.
+1. **Gestion financière › Trésorerie** : saisir le solde de départ de la caisse, de la banque et du mobile money.
+2. **Personnel** : « Ouvrir leurs fiches » crée une fiche pour chaque compte existant ; corriger la catégorie proposée.
+3. **Personnel › Catégories et barèmes** : fixer le salaire et les primes de chaque catégorie. Rien n'est prérempli : ces montants appartiennent à l'hôpital.
+4. **Paie › Taux et cotisations** : comparer CNSS, IPR, INPP et ONEM aux textes en vigueur, puis cocher la confirmation. **Aucune paie ne se valide avant.**
+5. **Budget** : saisir le montant prévu par rubrique et les objectifs de production.
 
 ## Où lire quoi
 
@@ -36,7 +52,7 @@ Tout se trouve dans la rubrique **📒 Comptabilité** du menu.
 
 **Paie.** Celui qui prépare ne valide pas. La validation crée les dépenses à payer : une par catégorie et mode de paiement, plus la CNSS, l'IPR, l'INPP et l'ONEM. Une paie validée se rouvre tant que rien n'en est payé. Les avances se reprennent d'elles-mêmes sur les bulletins suivants.
 
-**Livres.** Les écritures se déduisent des factures, encaissements, dépenses, réceptions et paies. Elles se recalculent chaque nuit à 1 h 30, ou par le bouton « Mettre à jour » (`php artisan dpi:comptabiliser`). La clôture du mois les fige ; ensuite une erreur se corrige par une écriture inverse.
+**Livres.** Les écritures se déduisent des factures, encaissements, dépenses, réceptions et paies. Elles se recalculent chaque nuit à 1 h 30 si le conteneur `scheduler` est allumé, ou à tout moment par le bouton « Mettre à jour » (`docker compose exec app php artisan dpi:comptabiliser`). La clôture du mois les fige ; ensuite une erreur se corrige par une écriture inverse.
 
 **Contrôles.** L'écran *Livres comptables › Contrôles* compare les livres à la caisse, aux créances, au dépôt et à la paie. Tout écart s'y voit.
 
