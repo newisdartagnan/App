@@ -1,4 +1,5 @@
 import './bootstrap';
+import './graphiques';
 
 /* ── Le bandeau de coupure ───────────────────────────────────────────── */
 

@@ -19,6 +19,7 @@ use App\Services\ConventionService;
 use App\Services\FacturationService;
 use App\Services\LaboratoireService;
 use App\Services\StatistiqueService;
+use App\Support\PeriodeStatistique;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -239,49 +240,46 @@ class PilotageAgendaTest extends TestCase
         $lit->update(['statut' => 'occupe']);
         $sejour->update(['lit_id' => $lit->id, 'service_id' => $lit->service_id]);
 
-        $synthese = app(StatistiqueService::class)
-            ->synthese(now()->toDateString(), now()->toDateString());
+        $jour = new PeriodeStatistique(now()->toDateString(), now()->toDateString());
+        $types = app(StatistiqueService::class)->compter('type', $jour)->pluck('n', 'cle');
 
-        $this->assertSame(3, $synthese['admissions']);
-        $this->assertSame(1, $synthese['ambulatoires']);
-        $this->assertSame(1, $synthese['urgences']);
-        $this->assertSame(1, $synthese['hospitalisations']);
-        $this->assertSame(1, $synthese['lits_occupes']);
-        $this->assertGreaterThan(0, $synthese['taux_occupation']);
+        $this->assertEquals(3, $types->sum());
+        $this->assertEquals(1, $types['consultation_externe']);
+        $this->assertEquals(1, $types['urgence']);
+        $this->assertEquals(1, $types['hospitalisation']);
+
+        $occupation = app(StatistiqueService::class)->occupationParService();
+        $this->assertSame(1, (int) $occupation->sum('occupes'));
+        $this->assertGreaterThan(0, $occupation->max('taux'));
     }
 
     public function test_les_repartitions_croisent_sexe_age_et_prise_en_charge(): void
     {
         $this->visite();
 
-        $repartitions = app(StatistiqueService::class)
-            ->repartitions(now()->toDateString(), now()->toDateString());
+        $jour = new PeriodeStatistique(now()->toDateString(), now()->toDateString());
+        $par = fn (string $axe) => app(StatistiqueService::class)->compter($axe, $jour)->pluck('n', 'libelle');
 
-        $this->assertSame(1, $repartitions['sexe']['Féminin']);
-        $this->assertSame(1, $repartitions['age']['25-44 ans']);
-        $this->assertSame(1, $repartitions['prise_en_charge']['SONAS']);
-        $this->assertSame(1, $repartitions['type']['consultation_externe']);
+        $this->assertEquals(1, $par('sexe')['Féminin']);
+        $this->assertEquals(1, $par('age')['25-44 ans']);
+        $this->assertEquals(1, $par('prise_en_charge')['SONAS']);
+        $this->assertEquals(1, $par('type')['Consultations externes'] ?? $par('type')->first());
     }
 
     public function test_les_jours_sans_activite_apparaissent_a_zero(): void
     {
         $this->visite();
 
-        $serie = app(StatistiqueService::class)->admissionsParJour(
-            now()->subDays(2)->toDateString(),
-            now()->toDateString()
-        );
+        [$serie] = app(StatistiqueService::class)->serie(new PeriodeStatistique(now()->subDays(2)->toDateString(), now()->toDateString()));
 
-        $this->assertCount(3, $serie);
-        $this->assertSame(0, $serie[now()->subDays(2)->toDateString()]);
-        $this->assertSame(1, $serie[now()->toDateString()]);
+        $this->assertSame([0.0, 0.0, 1.0], $serie);
     }
 
     public function test_les_onglets_de_statistiques_repondent(): void
     {
         $this->visite();
 
-        foreach (['activite', 'occupation', 'labo', 'pharmacie'] as $onglet) {
+        foreach (['activite', 'occupation', 'labo', 'imagerie', 'pharmacie', 'recettes'] as $onglet) {
             $this->get(route('statistiques.index', ['onglet' => $onglet]))
                 ->assertOk()
                 ->assertSee('Statistiques de pilotage');

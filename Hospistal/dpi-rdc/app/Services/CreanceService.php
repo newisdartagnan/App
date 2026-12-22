@@ -296,6 +296,12 @@ class CreanceService
             ->get();
     }
 
+    /** Ce que les patients doivent encore sur les factures de ces jours-là. */
+    public function resteDu(string $du, string $au): float
+    {
+        return (float) DB::query()->fromSub($this->facturesOuvertes(), 'o')->whereBetween('date_facture', [$du, $au])->sum('solde');
+    }
+
     /**
      * Factures ouvertes et ce que le patient y doit encore, en francs, avec
      * leur retard. Une seule requête, quel que soit le nombre de dossiers.

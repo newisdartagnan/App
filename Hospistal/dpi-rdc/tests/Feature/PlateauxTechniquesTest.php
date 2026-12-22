@@ -17,6 +17,7 @@ use App\Models\Visit;
 use App\Services\FacturationService;
 use App\Services\NotificationService;
 use App\Services\StatistiqueService;
+use App\Support\PeriodeStatistique;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -347,12 +348,13 @@ class PlateauxTechniquesTest extends TestCase
             ->assertSee('Par radiologue')
             ->assertSee('Comptes rendus signés');
 
-        $labo = app(StatistiqueService::class)->activiteLabo(...array_values($parametres));
-        $imagerie = app(StatistiqueService::class)->activiteImagerie(...array_values($parametres));
+        $periode = new PeriodeStatistique(...array_values($parametres));
+        $labo = app(StatistiqueService::class)->chiffresExamens('labo', $periode);
+        $imagerie = app(StatistiqueService::class)->chiffresExamens('imagerie', $periode);
 
-        $this->assertSame(1, $labo['total']);
-        $this->assertSame(2, $imagerie['total']);
-        $this->assertSame(2, $imagerie['comptes_rendus']);
+        $this->assertEquals(1, $labo->total);
+        $this->assertEquals(2, $imagerie->total);
+        $this->assertEquals(2, $imagerie->comptes_rendus);
     }
 
     // ═══════════════════════════════════════════════════════════

@@ -316,9 +316,10 @@ class RemisesTest extends TestCase
         $this->assertSame(1, BonSortie::where('facture_id', $facture->id)->where('type', 'labo')->where('statut', 'emis')->count());
 
         // Payée, mais rien n'a été encaissé : elle ne compte pas en recette.
-        $synthese = app(\App\Services\StatistiqueService::class)
-            ->synthese(now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString());
-        $this->assertEquals(0.0, $synthese['recettes']);
+        $mois = new \App\Support\PeriodeStatistique(now()->startOfMonth()->toDateString(), now()->toDateString());
+        $recettes = app(\App\Services\PilotageService::class)->recettes($mois, true);
+        $this->assertSame('Encaissé', $recettes['chiffres'][0]['libelle']);
+        $this->assertSame(\App\Support\Montant::fc(0), $recettes['chiffres'][0]['valeur']);
     }
 
     // ═══════════════════════════════════════════════════════════

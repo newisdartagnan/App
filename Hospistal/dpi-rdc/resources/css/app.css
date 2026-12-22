@@ -163,7 +163,11 @@
    tiers de la première feuille perdu, et un document qui ne ressemble
    pas à un document d'hôpital.
    ═══════════════════════════════════════════════════════════════════ */
+.dpi-papier { display: none; }
+
 @media print {
+    .dpi-papier { display: block; }
+
     .dpi-sans-impression,
     .dpi-nav,
     #offline-banner {
@@ -184,6 +188,13 @@
     /* Pas d'ombre portée sur du papier, et pas de marge perdue. */
     .shadow, .shadow-lg, .shadow-xl { box-shadow: none !important; }
     main { padding: 0 !important; max-width: none !important; }
+
+    /* La feuille est étroite, mais deux petits graphiques y tiennent de front. */
+    .g-grille { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: .75rem !important; }
+    .g-grille > .g-large, .g-grille > .lg\:col-span-2 { grid-column: span 2; }
+    .g-tuiles { grid-template-columns: none !important; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 !important; }
+    .g-tuiles > * { grid-column: auto !important; padding: .25rem .5rem .25rem 0 !important; }
+    .g-grille > section { border: 1px solid #e5e7eb; }
 
     /* Une ligne de tableau ne se coupe pas entre deux feuilles. */
     tr, .dpi-bloc-insecable { break-inside: avoid; }
@@ -415,6 +426,107 @@
 .graph-barre { display: flex; gap: 2px; height: 12px; border-radius: 0 4px 4px 0; overflow: hidden; }
 .graph-puce { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .35rem; vertical-align: -1px; }
 
+/* ── Statistiques ──────────────────────────────────────────────────
+   Dessinées par le serveur, sans librairie : elles s'impriment, elles
+   s'affichent sans script, et rien ne se télécharge. Les tracés s'étirent à la
+   largeur de la carte ; les textes, posés par-dessus, gardent leur taille.
+
+   Une seule règle de couleur : la période choisie en bleu, celle d'avant en
+   gris. Les trois teintes ne servent qu'à distinguer des séries. */
+:root {
+    --graph-1: #257de0; --graph-2: #f47230; --graph-3: #00b894; --graph-avant: #a9b1bd;
+    --chaleur-0: #eef1f5; --chaleur-1: #cce3fd; --chaleur-2: #84b9f3; --chaleur-3: #338ced; --chaleur-4: #1b64be; --chaleur-5: #0e3d7e;
+}
+:root[data-theme='sombre'] {
+    --graph-1: #338ced; --graph-2: #e76624; --graph-3: #00a888; --graph-avant: #7a8699;
+    --chaleur-0: #2e3745; --chaleur-1: #0f4a96; --chaleur-2: #1b64be; --chaleur-3: #338ced; --chaleur-4: #84b9f3; --chaleur-5: #cce3fd;
+}
+:root[data-theme='contraste'] { --graph-1: #0f4a96; --graph-avant: #6f7782; }
+
+.g-legende { display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .8125rem; color: var(--color-gray-600); margin-bottom: .75rem; }
+.g-legende i { display: inline-block; width: 1rem; height: 3px; border-radius: 2px; margin-right: .4rem; vertical-align: middle; }
+.g-legende i.plein { width: .7rem; height: .7rem; border-radius: 3px; }
+
+/* Un cadre : l'axe à gauche, le dessin, les étiquettes dessous. */
+.g-cadre { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; padding-top: .5rem; }
+.g-axe { position: relative; font-size: .75rem; color: var(--color-gray-500); font-variant-numeric: tabular-nums; text-align: right; }
+.g-axe span { display: block; height: 0; visibility: hidden; white-space: nowrap; }
+.g-axe b { position: absolute; right: 0; transform: translateY(50%); font-weight: 400; white-space: nowrap; }
+.g-plan { position: relative; height: 13rem; display: flex; border-bottom: 1px solid var(--color-gray-300); }
+.g-large .g-plan { height: 15rem; }
+.g-ligne { position: absolute; left: 0; right: 0; height: 1px; background: var(--color-gray-100); }
+.g-repere { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--color-gray-500); pointer-events: none; }
+.g-repere span { position: absolute; left: .25rem; bottom: 2px; font-size: .75rem; color: var(--color-gray-600); background: var(--color-white); padding: 0 .25rem; }
+.g-plan > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.g-plan polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.g-point { position: absolute; left: 50%; width: 10px; height: 10px; margin: 0 0 -5px -5px; border-radius: 50%; border: 2px solid var(--color-white); display: none; pointer-events: none; }
+.g-point.toujours { display: block; }
+.g-point.creux { background: var(--color-white) !important; border-color: currentColor; }
+.g-zone { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; outline: none; }
+.g-zone:is(:hover, :focus-visible, .actif) .g-point { display: block; }
+.g-zone:is(:hover, :focus-visible, .actif)::before { content: ''; position: absolute; inset: 0 auto 0 50%; width: 1px; background: var(--color-gray-400); }
+.g-zone.colonne:is(:hover, :focus-visible, .actif)::before { inset: 0; width: auto; background: var(--color-gray-100); opacity: .8; }
+.g-valeur { position: absolute; right: 0; transform: translateY(-9px); font-size: .8125rem; font-weight: 600; color: var(--color-gray-800); white-space: nowrap; pointer-events: none; }
+.g-pile { position: relative; width: 72%; max-width: 24px; display: flex; flex-direction: column-reverse; gap: 2px; }
+.g-pile > span { display: block; min-height: 1px; }
+.g-pile > span:last-child { border-radius: 4px 4px 0 0; }
+.g-abscisses { grid-column: 2; position: relative; height: 1.25rem; font-size: .75rem; color: var(--color-gray-500); }
+.g-abscisses span { position: absolute; top: .3rem; transform: translateX(-50%); white-space: nowrap; }
+
+/* Les listes classées : la barre, et dessous, plus fine, celle d'avant.
+   --v et --a réservent la même place au chiffre sur toutes les lignes : sans
+   cela, un long montant raccourcirait sa barre et les longueurs mentiraient. */
+.g-barres { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; font-size: .875rem; }
+.g-barres > li { position: relative; display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) var(--v) var(--a); align-items: center; gap: .75rem; padding: .3rem .4rem; margin: 0 -.4rem; border-radius: .375rem; }
+.g-barres > li:is(:hover, .actif, :focus-within, :focus-visible) { background: var(--color-gray-50); outline: none; }
+.g-barres .nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-gray-700); }
+.g-barres a.nom { color: var(--color-gray-800); }
+.g-barres a.nom::after { content: ''; position: absolute; inset: 0; }
+.g-barres .piste { display: grid; gap: 2px; }
+.g-barres .piste i { display: block; height: 10px; border-radius: 0 4px 4px 0; }
+.g-barres .piste i.avant { height: 4px; border-radius: 0 2px 2px 0; }
+.g-barres .piste.jauge { display: block; border-radius: 5px; background: var(--chaleur-0); overflow: hidden; }
+.g-barres .piste.jauge i { border-radius: 5px; }
+.g-barres .valeur { text-align: right; font-weight: 600; color: var(--color-gray-800); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-barres .avant-dit { text-align: right; font-size: .75rem; color: var(--color-gray-500); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* La grille de chaleur est un vrai tableau : elle se lit aussi à l'oreille. */
+.g-carte { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: .75rem; color: var(--color-gray-500); }
+.g-carte th { font-weight: 400; padding: 0; }
+.g-carte tbody th { width: 6.5rem; text-align: left; padding-right: .4rem; color: var(--color-gray-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g-carte thead th { height: 1.2rem; overflow: visible; white-space: nowrap; }
+.g-carte thead th:first-child { width: 6.5rem; }
+.g-carte thead span { display: block; width: 0; margin: 0 auto; overflow: visible; }
+.g-carte thead span b { display: inline-block; font-weight: 400; transform: translateX(-50%); }
+.g-carte td { height: 1.6rem; border-radius: 3px; background: var(--chaleur-0); padding: 0; outline: none; }
+.g-carte .n1 { background: var(--chaleur-1); } .g-carte .n2 { background: var(--chaleur-2); } .g-carte .n3 { background: var(--chaleur-3); } .g-carte .n4 { background: var(--chaleur-4); } .g-carte .n5 { background: var(--chaleur-5); }
+.g-carte td:is(:hover, :focus-visible, .actif) { box-shadow: 0 0 0 2px var(--color-gray-800); }
+
+.g-pyramide { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 4px .6rem; align-items: center; font-size: .8125rem; }
+.g-pyramide .age { text-align: center; color: var(--color-gray-700); white-space: nowrap; }
+.g-pyramide .cote { display: flex; align-items: center; gap: .4rem; height: 1.6rem; border-radius: .25rem; outline: none; color: var(--color-gray-700); font-variant-numeric: tabular-nums; }
+.g-pyramide .cote.gauche { flex-direction: row-reverse; }
+.g-pyramide .cote i { display: block; height: 16px; border-radius: 0 4px 4px 0; }
+.g-pyramide .cote.gauche i { border-radius: 4px 0 0 4px; }
+.g-pyramide .cote:is(:hover, :focus-visible, .actif) { background: var(--color-gray-50); }
+
+[data-bulle][data-lien] { cursor: pointer; }
+.g-bulle { position: absolute; z-index: 50; max-width: 18rem; background: #111827; color: #fff; font-size: .8125rem; line-height: 1.5; padding: .55rem .8rem; border-radius: .5rem; box-shadow: 0 8px 24px rgba(15, 23, 42, .35); pointer-events: none; }
+.g-bulle.touchee { pointer-events: auto; }
+.g-bulle strong { font-size: .9375rem; }
+.g-bulle i { display: inline-block; width: .8rem; height: 3px; border-radius: 2px; margin-right: .45rem; vertical-align: middle; }
+.g-bulle .titre, .g-bulle .suite { color: #cbd5e1; }
+.g-bulle a { color: #bfdbfe; text-decoration: underline; }
+
+@media print, (max-width: 640px) {
+    .g-barres > li { grid-template-columns: minmax(0, 1fr) auto auto; row-gap: .2rem; }
+    .g-barres .piste { grid-column: 1 / -1; grid-row: 2; }
+    .g-carte { border-spacing: 1px; }
+    .g-carte tbody th, .g-carte thead th:first-child { width: 4.6rem; }
+    .g-plan, .g-large .g-plan { height: 11rem; }
+    .g-abscisses .ecran, .g-carte .ecran { display: none; }
+}
+
 /*
    L'impression ne suit jamais le thème.
 
@@ -442,6 +554,9 @@
         --color-red-50: #fef2f2;
         --color-amber-50: #fffbeb;
         --color-green-50: #f0fdf4;
+        --graph-1: #257de0; --graph-2: #f47230; --graph-3: #00b894; --graph-avant: #a9b1bd;
+        --graph-assurance: #257de0; --graph-ticket: #f47230; --graph-payant: #00b894;
+        --chaleur-0: #eef1f5; --chaleur-1: #cce3fd; --chaleur-2: #84b9f3; --chaleur-3: #338ced; --chaleur-4: #1b64be; --chaleur-5: #0e3d7e;
     }
 
     :root[data-theme='sombre'] body,
