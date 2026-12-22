@@ -11,7 +11,7 @@ class RubriqueDepense extends Model
 
     protected $table = 'rubriques_depense';
 
-    protected $fillable = ['code', 'libelle', 'nature', 'est_actif'];
+    protected $fillable = ['code', 'libelle', 'nature', 'est_actif', 'compte_comptable'];
 
     protected function casts(): array
     {

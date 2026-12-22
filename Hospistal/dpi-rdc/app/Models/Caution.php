@@ -25,7 +25,7 @@ class Caution extends Model
         'taux_change', 'montant_cdf', 'mode_paiement', 'motif', 'statut',
         'montant_impute', 'montant_impute_cdf',
         'montant_rembourse', 'montant_rembourse_cdf',
-        'reference_paiement', 'notes',
+        'reference_paiement', 'notes', 'rembourse_le',
     ];
 
     protected function casts(): array
@@ -38,6 +38,7 @@ class Caution extends Model
             'montant_impute_cdf' => 'decimal:2',
             'montant_rembourse' => 'decimal:2',
             'montant_rembourse_cdf' => 'decimal:2',
+            'rembourse_le' => 'datetime',
         ];
     }
 

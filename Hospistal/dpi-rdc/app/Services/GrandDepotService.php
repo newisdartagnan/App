@@ -131,7 +131,9 @@ class GrandDepotService
                 'date_reception' => $entete['date_reception'] ?? today(),
                 'numero_bon_livraison' => $entete['numero_bon_livraison'] ?? null,
                 'numero_facture_fournisseur' => $entete['numero_facture_fournisseur'] ?? null,
-                'devise' => $commande?->devise ?? ($entete['devise'] ?? 'CDF'),
+                'devise' => $devise = $commande?->devise ?? ($entete['devise'] ?? 'CDF'),
+                // Figé : la dette ne bouge pas quand le change est révisé.
+                'taux_change' => $devise === 'CDF' ? 1 : app(DeviseService::class)->taux($devise),
                 'observations' => $entete['observations'] ?? null,
                 'user_id' => auth()->id(),
             ]);

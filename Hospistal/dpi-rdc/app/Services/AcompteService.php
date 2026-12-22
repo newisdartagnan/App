@@ -278,7 +278,7 @@ class AcompteService
 
                 $acompte->increment('montant_rembourse', $reste);
                 $acompte->increment('montant_rembourse_cdf', $resteCdf);
-                $acompte->update(['reference_paiement' => $reference ?: $acompte->reference_paiement]);
+                $acompte->update(['reference_paiement' => $reference ?: $acompte->reference_paiement, 'rembourse_le' => now()]);
                 $acompte->refresh()->rafraichirStatut();
 
                 $rendus[$acompte->devise] = ($rendus[$acompte->devise] ?? 0) + $reste;

@@ -26,6 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // passages on décide d'envoyer une ambulance sur cette ligne-là.
         $schedule->command('dpi:sang-reseau')->everyFifteenMinutes()->withoutOverlapping();
 
+        // Les livres comptables se remettent à jour avant la sauvegarde.
+        $schedule->command('dpi:comptabiliser')->dailyAt('01:30')->withoutOverlapping();
+
         // Une sauvegarde locale par jour, en pleine nuit : si le disque
         // lâche, on ne perd au plus qu'une journée.
         $schedule->command('dpi:sauvegarder')->dailyAt('02:15')->withoutOverlapping();

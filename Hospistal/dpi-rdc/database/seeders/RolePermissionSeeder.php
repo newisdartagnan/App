@@ -35,6 +35,12 @@ class RolePermissionSeeder extends Seeder
         'depot.manage',
         // Gestion financière : saisir une dépense, l'approuver, lire la trésorerie.
         'finance.depense', 'finance.valider', 'finance.view',
+        // Comptabilité générale : lire les livres, écrire dans les livres.
+        'compta.view', 'compta.ecrire',
+        // Personnel : fiches, contrats, congés.
+        'personnel.manage',
+        // Paie : la préparer, la valider. Celui qui prépare ne valide pas.
+        'paie.preparer', 'paie.valider',
     ];
 
     /**
@@ -73,6 +79,11 @@ class RolePermissionSeeder extends Seeder
         'finance.depense' => 'Saisir une dépense ou un décaissement',
         'finance.valider' => 'Approuver une dépense, clôturer un mois',
         'finance.view' => 'Lire la trésorerie, le budget et le compte de résultat',
+        'compta.view' => 'Lire la production, les créances, le grand livre et la balance',
+        'compta.ecrire' => 'Passer des écritures, tenir le plan de comptes et les immobilisations',
+        'personnel.manage' => 'Gérer les agents : fiches, catégories, contrats, congés',
+        'paie.preparer' => 'Préparer la paie, saisir les primes et les avances',
+        'paie.valider' => 'Valider la paie et accorder les avances sur salaire',
     ];
 
     /**
@@ -90,6 +101,7 @@ class RolePermissionSeeder extends Seeder
                 'rapport.financier.view', 'settings.manage', 'sync.manage',
                 'labo.view', 'stock.view', 'facture.annuler', 'facture.remise',
                 'rapport.view', 'finance.view', 'finance.valider',
+                'compta.view', 'paie.valider',
             ],
             'medecin' => [
                 'patient.view', 'patient.create', 'patient.update',
@@ -125,6 +137,14 @@ class RolePermissionSeeder extends Seeder
                 'patient.view', 'facture.create', 'facture.annuler',
                 'facture.remise', 'rapport.financier.view', 'finance.view', 'finance.depense',
             ],
+            // Le comptable tient les livres, saisit les dépenses et prépare la
+            // paie. Il n'approuve ni les unes ni l'autre : c'est la direction.
+            'comptable' => [
+                'patient.view', 'rapport.financier.view', 'rapport.view',
+                'finance.view', 'finance.depense', 'compta.view', 'compta.ecrire', 'paie.preparer',
+            ],
+            // Les ressources humaines tiennent les fiches et préparent la paie.
+            'gestionnaire_rh' => ['personnel.manage', 'paie.preparer'],
             'agent_admin' => [
                 'patient.create', 'patient.view', 'patient.update', 'settings.manage',
                 'ambulance.manage', 'rapport.view',

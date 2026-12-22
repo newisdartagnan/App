@@ -124,6 +124,10 @@ n'est plus affiché du tout : mieux vaut rien qu'un stock d'hier.
 Un hôpital peut se retirer du réseau depuis l'écran Réseau (direction) : il
 cesse alors de publier, mais continue de voir les autres.
 
+## Comptabilité, trésorerie, personnel et paie
+
+Mise en route, règles de calcul et rôles : voir [COMPTABILITE.md](COMPTABILITE.md).
+
 ## Architecture
 
 | Niveau | Rôle |

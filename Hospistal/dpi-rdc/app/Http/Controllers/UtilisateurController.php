@@ -25,7 +25,8 @@ class UtilisateurController extends Controller
     /** Rôles ordonnés du plus large au plus restreint, pour l'affichage. */
     public const ORDRE_ROLES = [
         'super_admin', 'directeur', 'medecin', 'infirmier_chef', 'infirmier',
-        'laborantin', 'radiologue', 'pharmacien', 'caissier', 'agent_admin',
+        'laborantin', 'radiologue', 'pharmacien', 'caissier', 'chef_facturation',
+        'comptable', 'gestionnaire_rh', 'agent_admin',
     ];
 
     public const LIBELLES_ROLES = [
@@ -39,6 +40,8 @@ class UtilisateurController extends Controller
         'pharmacien' => 'Pharmacien — stock et dispensation',
         'caissier' => 'Caissier — guichet, encaissements, billetage',
         'chef_facturation' => 'Chef de facturation et recouvrement — avoirs, conventions, relances',
+        'comptable' => 'Comptable — dépenses, production, livres comptables, paie',
+        'gestionnaire_rh' => 'Gestionnaire du personnel — agents, contrats, congés, paie',
         'agent_admin' => 'Agent administratif — accueil et dossiers',
     ];
 

@@ -55,6 +55,8 @@ class DashboardController extends Controller
             'Caisse et finances' => ['ambre', [
                 ['Caisse', 'Factures et encaissements', '🧾', 'caisse.index', null, $peut('facture.create', 'paiement.receive')],
                 ['Finances', 'Dépenses, trésorerie, budget', '💰', 'finance.tableau', 'finance.depenses.create', $peut('finance.view', 'finance.depense', 'finance.valider')],
+                ['Comptabilité', 'Production, créances, budget', '📒', 'compta.tableau', null, $peut('compta.view', 'rapport.financier.view')],
+                ['Personnel et paie', 'Agents, congés, salaires', '💵', 'personnel.index', 'personnel.create', $peut('personnel.manage', 'paie.preparer', 'paie.valider')],
                 ['Rapports', 'Activité, caisse, SNIS', '📊', 'rapports.index', null, $peut('rapport.view', 'rapport.financier.view', 'labo.view', 'stock.view')],
             ]],
             'Administration' => ['ardoise', [

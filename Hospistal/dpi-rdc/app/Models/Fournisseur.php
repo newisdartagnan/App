@@ -10,7 +10,7 @@ class Fournisseur extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['nom', 'contact', 'telephone', 'email', 'adresse', 'identifiant_fiscal', 'delai_livraison_jours', 'est_actif'];
+    protected $fillable = ['nom', 'contact', 'telephone', 'email', 'adresse', 'identifiant_fiscal', 'delai_livraison_jours', 'delai_paiement_jours', 'est_actif'];
 
     protected function casts(): array
     {
