@@ -6,6 +6,7 @@ use App\Enums\StatutRendezVous;
 use App\Http\Controllers\Controller;
 use App\Models\CertificatMedical;
 use App\Models\DemandeConsultation;
+use App\Models\DemandeDuJour;
 use App\Models\Ordonnance;
 use App\Models\Paiement;
 use App\Models\RendezVous;
@@ -13,6 +14,7 @@ use App\Services\Dossier\DocumentCertificat;
 use App\Services\Dossier\ResumeService;
 use App\Services\Paiement\PaiementRefuse;
 use App\Services\RendezVous\Affichage;
+use App\Services\RendezVous\ConsultationDuJourService;
 use App\Services\RendezVous\CreneauxService;
 use App\Services\RendezVous\DemandeConsultationService;
 use App\Services\RendezVous\ReservationRefusee;
@@ -31,11 +33,12 @@ class MesRendezVousController extends Controller
 {
     use ControleDuPatient;
 
-    public function index(Request $request, ReservationService $service): Response
+    public function index(Request $request, ReservationService $service, ConsultationDuJourService $duJour): Response
     {
         $patient = $request->user();
         // Les attentes échues apparaissent tout de suite comme expirées, sans attendre la tâche planifiée.
         $service->expirerAttentesEchues(null, $patient->id);
+        $duJour->expirerEchues($patient->id);
 
         $rendezVous = RendezVous::where('patient_id', $patient->id)
             ->with(['medecin.user', 'typeConsultation'])
@@ -54,6 +57,18 @@ class MesRendezVousController extends Controller
                     'id' => $d->id,
                     'motif' => $d->motif,
                     'creee' => Affichage::jour($d->created_at),
+                ]),
+            // Consultation du jour en attente de la réponse d'un médecin de garde.
+            'demandesDuJour' => DemandeDuJour::where('patient_id', $patient->id)
+                ->where('statut', DemandeDuJour::EN_ATTENTE)
+                ->with('typeConsultation')
+                ->latest()
+                ->get()
+                ->map(fn (DemandeDuJour $d) => [
+                    'id' => $d->id,
+                    'au_plus_tard' => Affichage::heure($d->au_plus_tard),
+                    'mode_libelle' => $d->mode->libelle(),
+                    'type' => $d->typeConsultation->nom,
                 ]),
         ]);
     }
@@ -99,10 +114,19 @@ class MesRendezVousController extends Controller
                 'reports_epuises' => $confirme && $avantDebut && $reportsEpuises,
                 'payer' => $enAttente && $rdv->expire_le > $maintenant,
                 // TLC-01 : la salle est ouverte 10 minutes avant et jusqu'à une heure après la fin.
-                'rejoindre' => $confirme && ! $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                'rejoindre' => $confirme && ! $rdv->sansAppelVideo() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
                 // Au téléphone : le patient attend l'appel et peut signaler l'absence du médecin.
                 'suivre_appel' => $confirme && $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                // À domicile : le patient attend le médecin et peut signaler qu'il n'est pas venu.
+                'suivre_visite' => $confirme && $rdv->estADomicile() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
             ],
+            // À domicile : où le médecin viendra (données du patient lui-même) et la part du déplacement dans le prix.
+            'domicile' => $rdv->estADomicile() ? [
+                'commune' => $rdv->domicile_commune,
+                'adresse' => $rdv->domicile_adresse,
+                'repere' => $rdv->domicile_repere,
+                'frais' => Affichage::montant((string) $rdv->frais_deplacement, $rdv->devise),
+            ] : null,
             // Au téléphone, consultation terminée : « j'ai bien été appelé » (une fois, dans le délai).
             'confirmationAppel' => ConfirmationAppel::pourLePatient($rdv),
             // Le numéro sur lequel le médecin appellera (celui du compte, vérifié par SMS).
@@ -171,8 +195,9 @@ class MesRendezVousController extends Controller
             return redirect()->route('rdv.voir', $rdv)->withErrors(['creneau' => 'Seul un rendez-vous confirmé, pas encore commencé, peut être déplacé.']);
         }
 
+        // À domicile : seulement les heures qui laissent le temps du trajet.
         $liste = array_values(array_filter(
-            $creneaux->creneaux($rdv->medecin, $rdv->typeConsultation, $rdv->id),
+            $creneaux->creneaux($rdv->medecin, $rdv->typeConsultation, $rdv->id, $rdv->estADomicile()),
             fn (CarbonImmutable $debut) => $debut->getTimestamp() !== $rdv->debut->getTimestamp()
         ));
 

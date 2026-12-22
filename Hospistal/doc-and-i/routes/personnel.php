@@ -21,6 +21,7 @@ use App\Http\Controllers\Personnel\Medecin\AbsenceController;
 use App\Http\Controllers\Personnel\Medecin\AccueilMedecinController;
 use App\Http\Controllers\Personnel\Medecin\AgendaController;
 use App\Http\Controllers\Personnel\Medecin\AnnulationRendezVousController;
+use App\Http\Controllers\Personnel\Medecin\ConsultationsDuJourController;
 use App\Http\Controllers\Personnel\Medecin\PlageController;
 use App\Http\Controllers\Personnel\Medecin\ReversementsMedecinController;
 use App\Http\Controllers\Teleconsultation\DossierConsultationController;
@@ -80,6 +81,13 @@ Route::prefix('personnel')->name('personnel.')->group(function () {
             Route::post('/rendez-vous/{rendezVous}/annulation', AnnulationRendezVousController::class)
                 ->whereUuid('rendezVous')->middleware('throttle:30,1,annulation-medecin')->name('rendez-vous.annuler');
 
+            // Consultation du jour (non programmée) : garde, demandes de sa spécialité, acceptation.
+            Route::get('/consultations-du-jour', [ConsultationsDuJourController::class, 'index'])->name('du-jour');
+            Route::post('/consultations-du-jour/{demandeDuJour}/acceptation', [ConsultationsDuJourController::class, 'accepter'])
+                ->whereUuid('demandeDuJour')->middleware('throttle:30,1,du-jour-acceptation')->name('du-jour.accepter');
+            Route::post('/garde', [ConsultationsDuJourController::class, 'prendreGarde'])->middleware('throttle:20,1,garde')->name('garde');
+            Route::delete('/garde', [ConsultationsDuJourController::class, 'arreterGarde'])->middleware('throttle:20,1,garde')->name('garde.arreter');
+
             // Téléconsultation : salle et signalisation de l'appel vidéo (TLC-01).
             require __DIR__.'/teleconsultation-medecin.php';
 
@@ -110,6 +118,8 @@ Route::prefix('personnel')->name('personnel.')->group(function () {
                 Route::get('/fin', [FinConsultationController::class, 'etat'])->middleware('throttle:120,1,tlc-fin-medecin')->name('fin');
                 // Au téléphone : le médecin note que le patient a répondu (début de la consultation).
                 Route::post('/appel-repondu', [FinConsultationController::class, 'appelRepondu'])->middleware('throttle:10,1,tlc-appel-repondu')->name('appel-repondu');
+                // À domicile : le médecin note son arrivée chez le patient (début de la consultation).
+                Route::post('/arrivee', [FinConsultationController::class, 'arrivee'])->middleware('throttle:10,1,tlc-arrivee')->name('arrivee');
                 Route::post('/terminer', [FinConsultationController::class, 'terminer'])->middleware('throttle:10,1,tlc-terminer')->name('terminer');
                 Route::post('/interruption', [FinConsultationController::class, 'interrompre'])->middleware('throttle:10,1,tlc-interruption')->name('interrompre');
                 Route::post('/patient-absent', [FinConsultationController::class, 'patientAbsent'])

@@ -194,6 +194,7 @@ class PersonnelAdminController extends Controller
             'specialite' => $m->specialite->slug,
             'specialiteNom' => $m->specialite->nom,
             'presentation' => $m->presentation,
+            'visitesDomicile' => (bool) $m->visites_domicile,
             'reservable' => $m->estReservable() && ! $u->estDesactive(),
             'plages' => $m->plages()->orderBy('jour_semaine')->orderBy('heure_debut')->get()->map(fn (PlageDisponibilite $p) => [
                 'id' => $p->id,

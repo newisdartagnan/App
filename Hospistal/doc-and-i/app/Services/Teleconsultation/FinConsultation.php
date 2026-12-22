@@ -2,6 +2,7 @@
 
 namespace App\Services\Teleconsultation;
 
+use App\Enums\ModeConsultation;
 use App\Enums\MotifRemboursement;
 use App\Enums\StatutConsultation;
 use App\Enums\StatutPaiement;
@@ -48,6 +49,15 @@ use Throwable;
  * fermeture, un appel jamais déclaré est une absence du médecin (le
  * patient est remboursé) : c'est au médecin de déclarer l'appel.
  *
+ * À domicile (mode « domicile ») : même principe que le téléphone. Le
+ * médecin, qui a ouvert la consultation, note son arrivée chez le patient
+ * (en cours, debut_le). Le délai d'absence est plus long
+ * (domicile.retard_absence_minutes, embouteillages) : passé ce délai, le
+ * patient signale le médecin qui n'est pas venu (remboursé), ou le médecin
+ * qui avait ouvert la consultation à l'heure constate l'absence du patient.
+ * Au téléphone comme à domicile, une absence du patient notée par le
+ * médecin lui est annoncée par SMS : il peut la contester (ConfirmationAppel).
+ *
  * Tâche planifiée, à la fermeture de la salle (fin + délai) :
  * - en cours, assez de temps ensemble → terminée ; sinon → interrompue ;
  * - jamais ensemble : médecin venu à l'heure et patient non → patient
@@ -64,22 +74,46 @@ final class FinConsultation
     /** Au téléphone : le médecin a joint le patient, la consultation commence. @throws AccesRefuse */
     public function appelRepondu(User $medecin, RendezVous $rdv): Consultation
     {
-        $this->exigerRole($medecin, $rdv, AccesConsultation::MEDECIN);
+        return $this->commencerSurDeclaration($medecin, $rdv, ModeConsultation::Telephone);
+    }
 
-        return DB::transaction(function () use ($rdv) {
+    /** À domicile : le médecin est arrivé chez le patient, la consultation commence. @throws AccesRefuse */
+    public function arrivee(User $medecin, RendezVous $rdv): Consultation
+    {
+        return $this->commencerSurDeclaration($medecin, $rdv, ModeConsultation::Domicile);
+    }
+
+    /**
+     * Téléphone ou domicile : le médecin du rendez-vous, qui a ouvert la
+     * consultation dans sa fenêtre, déclare le début (appel répondu, arrivée).
+     *
+     * @throws AccesRefuse
+     */
+    private function commencerSurDeclaration(User $medecin, RendezVous $rdv, ModeConsultation $mode): Consultation
+    {
+        $this->exigerRole($medecin, $rdv, AccesConsultation::MEDECIN);
+        $domicile = $mode === ModeConsultation::Domicile;
+
+        return DB::transaction(function () use ($rdv, $mode, $domicile) {
             [$rdv, $consultation] = $this->verrouiller($rdv);
-            if (! $rdv->estParTelephone()) {
-                throw new AccesRefuse('En vidéo, la consultation commence quand vous êtes connectés ensemble.');
+            if (($rdv->mode ?? ModeConsultation::Video) !== $mode) {
+                throw new AccesRefuse(match (true) {
+                    $domicile => 'Cette action ne concerne que les visites à domicile.',
+                    $rdv->estADomicile() => 'À domicile, notez votre arrivée chez le patient.',
+                    default => 'En vidéo, la consultation commence quand vous êtes connectés ensemble.',
+                });
             }
             if ($rdv->statut !== StatutRendezVous::Confirme || ! $this->acces->dansLaFenetre($rdv)) {
                 throw new AccesRefuse('La consultation n\'est pas ouverte à cette heure.');
             }
             if ($consultation === null || $consultation->medecin_rejoint_le === null) {
-                throw new AccesRefuse('Ouvrez d\'abord la consultation, puis appelez le patient.');
+                throw new AccesRefuse($domicile
+                    ? 'Ouvrez d\'abord la consultation, puis notez votre arrivée.'
+                    : 'Ouvrez d\'abord la consultation, puis appelez le patient.');
             }
             if ($consultation->statut !== StatutConsultation::EnAttente) {
                 throw new AccesRefuse($consultation->statut === StatutConsultation::EnCours
-                    ? 'L\'appel est déjà noté comme commencé.'
+                    ? ($domicile ? 'Votre arrivée est déjà notée.' : 'L\'appel est déjà noté comme commencé.')
                     : 'Cette consultation est déjà close ('.mb_strtolower($consultation->statut->libelle()).').');
             }
 
@@ -104,8 +138,9 @@ final class FinConsultation
 
             $manque = self::secondesManquantes($consultation, $rdv);
             if ($manque > 0) {
-                throw new AccesRefuse(sprintf(
-                    'Encore %s d\'échange avant de pouvoir terminer. Si l\'appel est coupé pour de bon, déclarez la consultation interrompue : le patient sera remboursé.',
+                throw new AccesRefuse(sprintf($rdv->estADomicile()
+                    ? 'Encore %s de consultation avant de pouvoir terminer. Si la visite ne peut pas avoir lieu, déclarez-la interrompue : le patient sera remboursé.'
+                    : 'Encore %s d\'échange avant de pouvoir terminer. Si l\'appel est coupé pour de bon, déclarez la consultation interrompue : le patient sera remboursé.',
                     self::duree($manque)));
             }
 
@@ -114,7 +149,7 @@ final class FinConsultation
             return $consultation;
         });
 
-        $this->demanderConfirmationAppel($rdv->fresh());
+        $this->demanderConfirmation($rdv->fresh());
 
         return $consultation;
     }
@@ -142,12 +177,12 @@ final class FinConsultation
     {
         $this->exigerRole($medecin, $rdv, AccesConsultation::MEDECIN);
 
-        return DB::transaction(function () use ($rdv) {
+        $consultation = DB::transaction(function () use ($rdv) {
             [$rdv, $consultation] = $this->verrouiller($rdv);
             $this->exigerAbsence($rdv, $consultation, 'medecin_rejoint_le');
 
-            // Au téléphone, le patient n'ouvre rien : seul compte l'appel non déclaré.
-            if (! $rdv->estParTelephone() && self::aLHeure($rdv, $consultation->patient_rejoint_le)) {
+            // Au téléphone ou à domicile, le patient n'ouvre rien : seul compte le début non déclaré.
+            if (! $rdv->sansAppelVideo() && self::aLHeure($rdv, $consultation->patient_rejoint_le)) {
                 throw new AccesRefuse('Le patient est venu à l\'heure : son absence ne peut pas être constatée.');
             }
 
@@ -155,6 +190,13 @@ final class FinConsultation
 
             return $consultation;
         });
+
+        // Seule la parole du médecin : le patient est prévenu et peut contester (ConfirmationAppel).
+        if ($rdv->sansAppelVideo()) {
+            $this->prevenirAbsencePatient($rdv->fresh());
+        }
+
+        return $consultation;
     }
 
     /** @throws AccesRefuse */
@@ -164,7 +206,7 @@ final class FinConsultation
 
         $consultation = DB::transaction(function () use ($rdv) {
             [$rdv, $consultation] = $this->verrouiller($rdv);
-            if ($rdv->estParTelephone()) {
+            if ($rdv->sansAppelVideo()) {
                 $consultation = $this->exigerMedecinSansAppel($rdv, $consultation);
             } else {
                 $this->exigerAbsence($rdv, $consultation, 'patient_rejoint_le');
@@ -196,8 +238,8 @@ final class FinConsultation
         $maintenant = CarbonImmutable::now();
         $estMedecin = $role === AccesConsultation::MEDECIN;
 
-        if ($rdv->estParTelephone()) {
-            return $this->etatTelephone($role, $rdv, $consultation, $seuil, $maintenant);
+        if ($rdv->sansAppelVideo()) {
+            return $this->etatDeclare($role, $rdv, $consultation, $seuil, $maintenant);
         }
 
         $actions = [];
@@ -282,8 +324,8 @@ final class FinConsultation
                 return 'interrompues';
             }
 
-            // Au téléphone, l'absence du patient se déclare ; sans déclaration, le patient est remboursé.
-            if (! $rdv->estParTelephone()
+            // Au téléphone et à domicile, l'absence du patient se déclare ; sans déclaration, le patient est remboursé.
+            if (! $rdv->sansAppelVideo()
                 && self::aLHeure($rdv, $consultation->medecin_rejoint_le) && ! self::aLHeure($rdv, $consultation->patient_rejoint_le)) {
                 $this->clore($consultation, $rdv, StatutConsultation::PatientAbsent, StatutRendezVous::AbsencePatient);
 
@@ -298,7 +340,7 @@ final class FinConsultation
         });
 
         if ($resultat === 'terminees') {
-            $this->demanderConfirmationAppel(RendezVous::findOrFail($rdvId));
+            $this->demanderConfirmation(RendezVous::findOrFail($rdvId));
         }
         if (in_array($resultat, ['medecin_absent', 'interrompues'], true)) {
             $this->prevenirPatient(RendezVous::findOrFail($rdvId), $resultat === 'interrompues' ? 'interrompue' : 'medecin_absent');
@@ -356,23 +398,27 @@ final class FinConsultation
 
         if ($consultation->statut !== StatutConsultation::EnAttente || $consultation->ensemble_le !== null) {
             throw new AccesRefuse($consultation->statut->estOuverte()
-                ? 'Vous avez été connectés ensemble : ce n\'est pas une absence.'
+                ? match (true) {
+                    $rdv->estADomicile() => 'Votre arrivée est notée : ce n\'est pas une absence.',
+                    $rdv->estParTelephone() => 'L\'appel est noté comme commencé : ce n\'est pas une absence.',
+                    default => 'Vous avez été connectés ensemble : ce n\'est pas une absence.',
+                }
                 : 'La consultation est déjà close ('.mb_strtolower($consultation->statut->libelle()).').');
         }
 
         if (CarbonImmutable::now() < self::seuilAbsence($rdv)) {
-            throw new AccesRefuse('L\'absence se constate '.config('doc-and-i.rendez_vous.retard_absence_minutes').' minutes après l\'heure du rendez-vous, à partir de '
+            throw new AccesRefuse('L\'absence se constate '.self::retardMinutes($rdv).' minutes après l\'heure du rendez-vous, à partir de '
                 .self::seuilAbsence($rdv)->setTimezone('Africa/Kinshasa')->format('H:i').'.');
         }
 
         if (! self::aLHeure($rdv, $consultation->{$present})) {
-            throw new AccesRefuse('Vous êtes arrivé après le délai de '.config('doc-and-i.rendez_vous.retard_absence_minutes').' minutes : l\'absence de l\'autre participant ne peut pas être constatée.');
+            throw new AccesRefuse('Vous êtes arrivé après le délai de '.self::retardMinutes($rdv).' minutes : l\'absence de l\'autre participant ne peut pas être constatée.');
         }
     }
 
     private function clore(Consultation $consultation, RendezVous $rdv, StatutConsultation $statut, StatutRendezVous $statutRdv): void
     {
-        if ($rdv->estParTelephone() && $statut === StatutConsultation::Terminee) {
+        if ($rdv->sansAppelVideo() && $statut === StatutConsultation::Terminee) {
             $consultation->secondes_ensemble = self::secondesEchangees($consultation, $rdv);
         }
         $consultation->transitionVers($statut);
@@ -415,16 +461,35 @@ final class FinConsultation
         }
     }
 
-    /** Au téléphone, la consultation terminée : le patient confirme (ou conteste) l'appel. SMS sans donnée de santé. */
-    private function demanderConfirmationAppel(RendezVous $rdv): void
+    /**
+     * Téléphone ou domicile, la consultation terminée : le patient confirme (ou
+     * conteste) l'appel ou la venue du médecin. SMS sans donnée de santé.
+     */
+    private function demanderConfirmation(RendezVous $rdv): void
     {
-        if (! $rdv->estParTelephone()) {
+        if (! $rdv->sansAppelVideo()) {
             return;
         }
+        $texte = $rdv->estADomicile()
+            ? 'MEDIHOME : consultation terminee. Le medecin est-il bien venu ? Repondez dans l\'application.'
+            : 'MEDIHOME : consultation terminee. Le medecin vous a-t-il bien appele ? Repondez dans l\'application.';
         try {
-            app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, 'MEDIHOME : consultation terminee. Le medecin vous a-t-il bien appele ? Repondez dans l\'application.');
+            app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, $texte);
         } catch (Throwable $erreur) {
-            Log::warning('SMS de confirmation d\'appel non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
+            Log::warning('SMS de confirmation de la consultation non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
+        }
+    }
+
+    /** Téléphone ou domicile : absence notée par le médecin, le patient peut la contester. SMS sans donnée de santé. */
+    private function prevenirAbsencePatient(RendezVous $rdv): void
+    {
+        $debut = $rdv->debut->setTimezone('Africa/Kinshasa');
+        try {
+            app(EnvoyeurSms::class)->envoyer($rdv->patient->telephone, sprintf(
+                'MEDIHOME : le medecin a note votre absence au rendez-vous du %s a %s. Si c\'est une erreur, repondez dans l\'application.',
+                $debut->format('d/m'), $debut->format('H:i')));
+        } catch (Throwable $erreur) {
+            Log::warning('SMS d\'absence du patient non envoyé', ['rendez_vous' => $rdv->id, 'erreur' => $erreur::class]);
         }
     }
 
@@ -441,10 +506,10 @@ final class FinConsultation
         return max(0, (int) config('doc-and-i.teleconsultation.duree_minimale_secondes') - self::secondesEchangees($consultation, $rdv));
     }
 
-    /** Vidéo : temps mesuré ensemble ; téléphone : temps écoulé depuis l'appel déclaré par le médecin. */
+    /** Vidéo : temps mesuré ensemble ; téléphone, domicile : temps écoulé depuis le début déclaré par le médecin. */
     private static function secondesEchangees(Consultation $consultation, RendezVous $rdv): int
     {
-        if ($rdv->estParTelephone()) {
+        if ($rdv->sansAppelVideo()) {
             return $consultation->debut_le === null ? 0 : max(0, CarbonImmutable::now()->getTimestamp() - $consultation->debut_le->getTimestamp());
         }
 
@@ -452,8 +517,9 @@ final class FinConsultation
     }
 
     /**
-     * Au téléphone, le patient signale que le médecin n'a pas appelé : rendez-vous
-     * confirmé, salle ouverte, appel jamais déclaré, 10 minutes après l'heure. La
+     * Au téléphone ou à domicile, le patient signale que le médecin n'a pas
+     * appelé ou n'est pas venu : rendez-vous confirmé, début jamais déclaré,
+     * délai d'absence passé (10 minutes au téléphone, plus à domicile). La
      * salle est créée si le médecin ne l'a jamais ouverte. Sous verrou.
      *
      * @throws AccesRefuse
@@ -465,12 +531,14 @@ final class FinConsultation
         }
         if ($consultation !== null && ($consultation->statut !== StatutConsultation::EnAttente || $consultation->ensemble_le !== null)) {
             throw new AccesRefuse($consultation->statut->estOuverte()
-                ? 'Le médecin a noté que vous avez répondu à son appel : ce n\'est pas une absence.'
+                ? ($rdv->estADomicile()
+                    ? 'Le médecin a noté son arrivée chez vous : ce n\'est pas une absence.'
+                    : 'Le médecin a noté que vous avez répondu à son appel : ce n\'est pas une absence.')
                 : 'La consultation est déjà close ('.mb_strtolower($consultation->statut->libelle()).').');
         }
         if (CarbonImmutable::now() < self::seuilAbsence($rdv)) {
-            throw new AccesRefuse('Le médecin peut encore appeler : vous pourrez signaler son absence à partir de '
-                .self::seuilAbsence($rdv)->setTimezone('Africa/Kinshasa')->format('H:i').'.');
+            throw new AccesRefuse(($rdv->estADomicile() ? 'Le médecin peut encore arriver' : 'Le médecin peut encore appeler')
+                .' : vous pourrez signaler son absence à partir de '.self::seuilAbsence($rdv)->setTimezone('Africa/Kinshasa')->format('H:i').'.');
         }
 
         if ($consultation === null) {
@@ -481,10 +549,11 @@ final class FinConsultation
         return $consultation;
     }
 
-    /** Ce que l'écran de fin propose au téléphone. */
-    private function etatTelephone(string $role, RendezVous $rdv, ?Consultation $consultation, CarbonImmutable $seuil, CarbonImmutable $maintenant): array
+    /** Ce que l'écran de fin propose au téléphone et à domicile (début déclaré par le médecin). */
+    private function etatDeclare(string $role, RendezVous $rdv, ?Consultation $consultation, CarbonImmutable $seuil, CarbonImmutable $maintenant): array
     {
         $estMedecin = $role === AccesConsultation::MEDECIN;
+        $domicile = $rdv->estADomicile();
         $ouverte = $rdv->statut === StatutRendezVous::Confirme && $this->acces->dansLaFenetre($rdv, $maintenant);
         $sansAppel = $consultation === null || ($consultation->statut === StatutConsultation::EnAttente && $consultation->ensemble_le === null);
         $actions = [];
@@ -499,7 +568,7 @@ final class FinConsultation
         }
         if ($ouverte && $sansAppel) {
             if ($estMedecin && $consultation?->medecin_rejoint_le !== null) {
-                $actions[] = 'appel_repondu';
+                $actions[] = $domicile ? 'arrivee' : 'appel_repondu';
                 if ($maintenant >= $seuil && self::aLHeure($rdv, $consultation->medecin_rejoint_le)) {
                     $actions[] = 'patient_absent';
                 }
@@ -515,21 +584,24 @@ final class FinConsultation
             'role' => $role,
             'statut' => $consultation?->statut->value,
             'libelle' => match (true) {
-                $consultation === null || $sansAppel && $consultation->statut === StatutConsultation::EnAttente => 'En attente de l\'appel du médecin',
-                $consultation->statut === StatutConsultation::EnCours => 'Appel en cours',
+                $consultation === null || $sansAppel && $consultation->statut === StatutConsultation::EnAttente => $domicile ? 'En attente du médecin' : 'En attente de l\'appel du médecin',
+                $consultation->statut === StatutConsultation::EnCours => $domicile ? 'Visite en cours' : 'Appel en cours',
                 default => $consultation->statut->libelle(),
             },
             'actions' => $actions,
             'absenceDisponibleA' => $absenceA,
-            // Au téléphone, l'aide parle d'appel : le patient n'« arrive » pas, il attend l'appel.
-            'absenceAide' => $absenceA === null ? null : ($estMedecin
-                ? 'Si le patient ne répond pas, vous pourrez le noter injoignable à partir de '.$absenceA.'.'
-                : 'Si le médecin ne vous a pas appelé à '.$absenceA.', vous pourrez le signaler ici : vous serez remboursé.'),
+            // L'aide parle d'appel ou de venue : le patient n'ouvre rien, il attend l'appel ou le médecin.
+            'absenceAide' => $absenceA === null ? null : match (true) {
+                $estMedecin && $domicile => 'Si le patient n\'est pas là, vous pourrez noter son absence à partir de '.$absenceA.'.',
+                $estMedecin => 'Si le patient ne répond pas, vous pourrez le noter injoignable à partir de '.$absenceA.'.',
+                $domicile => 'Si le médecin n\'est pas arrivé à '.$absenceA.', vous pourrez le signaler ici : vous serez remboursé.',
+                default => 'Si le médecin ne vous a pas appelé à '.$absenceA.', vous pourrez le signaler ici : vous serez remboursé.',
+            },
             'terminerDansSecondes' => $terminerDans ?: null,
         ];
     }
 
-    /** Venu au plus tard au seuil d'absence (heure + 10 minutes). */
+    /** Venu au plus tard au seuil d'absence (heure + 10 minutes ; à domicile, heure + délai de trajet toléré). */
     private static function aLHeure(RendezVous $rdv, ?CarbonImmutable $arrivee): bool
     {
         return $arrivee !== null && $arrivee <= self::seuilAbsence($rdv);
@@ -537,7 +609,19 @@ final class FinConsultation
 
     private static function seuilAbsence(RendezVous $rdv): CarbonImmutable
     {
-        return $rdv->debut->addMinutes((int) config('doc-and-i.rendez_vous.retard_absence_minutes'));
+        return $rdv->debut->addMinutes(self::retardMinutes($rdv));
+    }
+
+    /** Retard toléré avant de constater une absence : plus long à domicile (embouteillages). */
+    private static function retardMinutes(RendezVous $rdv): int
+    {
+        return $rdv->estADomicile() ? self::retardDomicileMinutes() : (int) config('doc-and-i.rendez_vous.retard_absence_minutes');
+    }
+
+    /** À domicile, jamais moins qu'en ligne : un réglage trop bas (zéro, négatif) n'avance pas l'absence. */
+    public static function retardDomicileMinutes(): int
+    {
+        return max((int) config('doc-and-i.rendez_vous.retard_absence_minutes'), (int) config('doc-and-i.domicile.retard_absence_minutes'));
     }
 
     private static function duree(int $secondes): string

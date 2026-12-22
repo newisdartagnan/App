@@ -97,7 +97,8 @@ class PreparerDemonstration extends Command
 
         $generaliste = Medecin::whereHas('user', fn ($q) => $q->where('email', 'medecin.demo@doc-and-i.local'))->firstOrFail();
         $pediatre = Medecin::whereHas('user', fn ($q) => $q->where('email', 'pediatre.demo@doc-and-i.local'))->firstOrFail();
-        $generaliste->forceFill(['ordre_verifie_le' => $generaliste->ordre_verifie_le ?? now(), 'actif' => true])->save();
+        // De garde : un patient peut demander une consultation du jour (« Aujourd'hui, au plus vite »).
+        $generaliste->forceFill(['ordre_verifie_le' => $generaliste->ordre_verifie_le ?? now(), 'actif' => true, 'garde_jusqu_a' => now()->addHours(12)])->save();
         $pediatre->forceFill(['ordre_verifie_le' => $pediatre->ordre_verifie_le ?? now(), 'actif' => true])->save();
 
         [$grace, $jeanPaul, $esther] = $patients;
@@ -107,7 +108,7 @@ class PreparerDemonstration extends Command
         $this->remboursementAValider($jeanPaul, $generaliste);
         $this->examensDeLaboratoire($grace, $generaliste, $personnel['labo.demo@doc-and-i.local']);
 
-        $this->resume($direct);
+        $this->resume($direct, $generaliste);
 
         return self::SUCCESS;
     }
@@ -418,7 +419,7 @@ class PreparerDemonstration extends Command
             'saisi_par' => $patient->id, 'source' => 'patient'])->save();
     }
 
-    private function resume(RendezVous $direct): void
+    private function resume(RendezVous $direct, Medecin $generaliste): void
     {
         $this->newLine();
         $this->info('Démonstration prête (données fictives).');
@@ -442,5 +443,8 @@ class PreparerDemonstration extends Command
             ['Jean-Paul MBALA', '0810000102', 'Rendez-vous annulé : remboursement à valider par la caisse'],
             ['Esther NSIMBA', '0810000103', 'Pédiatrie demain à 10:00, payée en francs congolais'],
         ]);
+        $this->line('CONSULTATION DU JOUR : le Dr MUKENDI est de garde jusqu\'à '.$generaliste->garde_jusqu_a->setTimezone('Africa/Kinshasa')->format('H:i')
+            .'. Patient : nouvelle demande, Médecine générale, « Certificat médical (voyage, visa) », bouton « Aujourd\'hui, au plus vite » ;'
+            .' médecin : menu « Consultations du jour ».');
     }
 }

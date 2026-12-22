@@ -190,7 +190,7 @@ class ReservationServiceTest extends TestCase
         // connexion), la base refuse l'insertion ; le patient lit un message.
         $creneaux = new class extends CreneauxService
         {
-            public function estPropose(Medecin $medecin, TypeConsultation $type, \DateTimeInterface $debut, ?string $ignorer = null): bool
+            public function estPropose(Medecin $medecin, TypeConsultation $type, \DateTimeInterface $debut, ?string $ignorer = null, bool $domicile = false): bool
             {
                 return true;
             }

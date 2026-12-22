@@ -2,13 +2,15 @@
 // RG-06, RG-07 : fin de consultation et absences. Les boutons proposés
 // viennent du serveur (rôle et état de la salle, délai de 10 minutes).
 // prefixe : « /consultation » (patient) ou « /personnel/medecin/consultation » (médecin).
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+// mode : « video », « telephone » ou « domicile », pour des boutons qui parlent de la bonne chose.
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { messageErreur, requete } from './requete';
 
 const props = defineProps({
     rendezVousId: { type: String, required: true },
     prefixe: { type: String, required: true },
     intervalleMs: { type: Number, default: 15000 },
+    mode: { type: String, default: 'video' },
 });
 const emit = defineEmits(['close']);
 
@@ -19,13 +21,29 @@ const succes = ref(null);
 const envoi = ref(false);
 let minuterie = null;
 
-const ACTIONS = {
+const BASE = {
     appel_repondu: { libelle: 'Le patient a répondu', chemin: 'appel-repondu', confirmation: 'Le patient a décroché : noter le début de la consultation ?', classe: 'bouton' },
+    arrivee: { libelle: 'Je suis chez le patient', chemin: 'arrivee', confirmation: 'Vous êtes chez le patient : noter le début de la consultation ?', classe: 'bouton' },
     terminer: { libelle: 'Terminer la consultation', chemin: 'terminer', confirmation: 'Terminer la consultation ? Elle ne pourra plus reprendre.', classe: 'bouton' },
     interrompre: { libelle: 'Consultation interrompue', chemin: 'interruption', confirmation: 'L\'appel est coupé pour de bon ou l\'échange n\'a pas pu avoir lieu ? Le patient sera remboursé intégralement et pourra reprendre un créneau.', classe: 'bouton-secondaire' },
     patient_absent: { libelle: 'Constater l\'absence du patient (injoignable)', chemin: 'patient-absent', confirmation: 'Le patient n\'est pas venu : constater son absence ? Il ne sera pas remboursé.', classe: 'bouton-secondaire' },
     medecin_absent: { libelle: 'Le médecin n\'est pas venu ou ne m\'a pas appelé', chemin: 'medecin-absent', confirmation: 'Signaler que le médecin n\'est pas venu ou ne vous a pas appelé ? Vous serez remboursé intégralement.', classe: 'bouton-secondaire' },
 };
+// Textes propres au mode ; le serveur décide seul des actions permises.
+const PAR_MODE = {
+    telephone: {
+        patient_absent: { libelle: 'Le patient ne répond pas', confirmation: 'Le patient n\'a pas répondu à vos appels : constater son absence ? Il sera prévenu par SMS et ne sera pas remboursé.' },
+        medecin_absent: { libelle: 'Le médecin ne m\'a pas appelé', confirmation: 'Signaler que le médecin ne vous a pas appelé ? Vous serez remboursé intégralement.' },
+    },
+    domicile: {
+        interrompre: { libelle: 'Visite interrompue', confirmation: 'La visite n\'a pas pu avoir lieu jusqu\'au bout ? Le patient sera remboursé intégralement, déplacement compris, et pourra reprendre un créneau.' },
+        patient_absent: { libelle: 'Le patient n\'est pas là', confirmation: 'Personne à l\'adresse indiquée : constater l\'absence du patient ? Il sera prévenu par SMS et ne sera pas remboursé.' },
+        medecin_absent: { libelle: 'Le médecin n\'est pas venu', confirmation: 'Signaler que le médecin n\'est pas venu chez vous ? Vous serez remboursé intégralement, déplacement compris.' },
+    },
+};
+const ACTIONS = computed(() => Object.fromEntries(Object.entries(BASE).map(
+    ([cle, action]) => [cle, { ...action, ...(PAR_MODE[props.mode]?.[cle] ?? {}) }],
+)));
 
 const FINAUX = ['terminee', 'interrompue', 'patient_absent', 'medecin_absent'];
 
@@ -47,7 +65,7 @@ async function charger() {
 }
 
 async function agir(cle) {
-    const action = ACTIONS[cle];
+    const action = ACTIONS.value[cle];
     if (!window.confirm(action.confirmation)) {
         return;
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature\RendezVous;
 
 use App\Enums\StatutRendezVous;
 use App\Models\DemandeConsultation;
+use App\Models\DemandeDuJour;
 use App\Models\Medecin;
 use App\Models\PieceJointeDemande;
 use App\Models\RendezVous;
@@ -36,6 +37,8 @@ class AutorisationParcoursTest extends TestCase
 
     private Medecin $medecin;
 
+    private DemandeDuJour $demandeDuJour;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -52,6 +55,19 @@ class AutorisationParcoursTest extends TestCase
         $this->piece = $this->demande->piecesJointes()->create([
             'chemin' => 'pieces-jointes/x/secret', 'nom_original' => 'a.pdf', 'type_mime' => 'application/pdf', 'taille_octets' => 8,
         ]);
+
+        // Consultation du jour en attente d'un médecin (posée directement en base).
+        $type = $this->typeConsultation($this->medecin);
+        $this->demandeDuJour = new DemandeDuJour;
+        $this->demandeDuJour->forceFill([
+            'demande_id' => $this->demande($this->proprietaire, 'en_attente_medecin')->id,
+            'patient_id' => $this->proprietaire->id,
+            'type_consultation_id' => $type->id,
+            'specialite_id' => $type->specialite_id,
+            'mode' => 'video',
+            'au_plus_tard' => $this->lundi('09:00'),
+            'statut' => DemandeDuJour::EN_ATTENTE,
+        ])->save();
     }
 
     /** @return list<array{0: string, 1: string, 2: array<string, mixed>}> [méthode, adresse, données] */
@@ -72,13 +88,20 @@ class AutorisationParcoursTest extends TestCase
             ['GET', route('rdv.report', $this->rendezVous), []],
             ['POST', route('rdv.reporter', $this->rendezVous), ['debut' => $this->lundi('11:00')->addDay()->toIso8601String()]],
             ['POST', route('rdv.appel.repondre', $this->rendezVous), ['reponse' => 'conteste']],
+            ['GET', route('rdv.demande.du-jour', [$this->demande, 'type' => $type->id]), []],
+            ['POST', route('rdv.demande.du-jour.envoyer', $this->demande), [
+                'type_consultation_id' => $type->id, 'mode' => 'video', 'delai_minutes' => 120,
+            ]],
+            ['GET', route('rdv.du-jour.voir', $this->demandeDuJour), []],
+            ['POST', route('rdv.du-jour.annuler', $this->demandeDuJour), []],
         ];
     }
 
     public function test_chaque_route_a_objet_du_parcours_est_couverte_par_ce_test(): void
     {
         $couvertes = ['rdv.demande.urgence', 'rdv.demande.choix', 'rdv.demande.creneaux', 'rdv.demande.reserver',
-            'rdv.piece-jointe', 'rdv.voir', 'rdv.annuler', 'rdv.report', 'rdv.reporter', 'rdv.appel.repondre'];
+            'rdv.piece-jointe', 'rdv.voir', 'rdv.annuler', 'rdv.report', 'rdv.reporter', 'rdv.appel.repondre',
+            'rdv.demande.du-jour', 'rdv.demande.du-jour.envoyer', 'rdv.du-jour.voir', 'rdv.du-jour.annuler'];
         $sansObjet = ['rdv.demande.creer', 'rdv.demande.enregistrer', 'rdv.index'];
 
         $toutes = collect(Route::getRoutes()->getRoutesByName())->keys()->filter(fn ($nom) => str_starts_with($nom, 'rdv.'))->values();
@@ -98,13 +121,15 @@ class AutorisationParcoursTest extends TestCase
         $this->assertSame('2026-12-08 10:00', $this->rendezVous->fresh()->debut->format('Y-m-d H:i'));
         $this->assertSame(1, RendezVous::count());
         $this->assertSame('ouverte', $this->demande->fresh()->statut);
+        $this->assertSame(DemandeDuJour::EN_ATTENTE, $this->demandeDuJour->fresh()->statut);
+        $this->assertSame(1, DemandeDuJour::count());
     }
 
     public function test_un_autre_patient_ne_voit_pas_les_rendez_vous_ni_demandes_du_proprietaire_dans_sa_liste(): void
     {
         $this->actingAs($this->patient())
             ->get(route('rdv.index'))
-            ->assertInertia(fn ($page) => $page->has('aVenir', 0)->has('passes', 0)->has('demandesOuvertes', 0));
+            ->assertInertia(fn ($page) => $page->has('aVenir', 0)->has('passes', 0)->has('demandesOuvertes', 0)->has('demandesDuJour', 0));
     }
 
     public function test_le_personnel_n_entre_pas_dans_le_parcours_patient(): void

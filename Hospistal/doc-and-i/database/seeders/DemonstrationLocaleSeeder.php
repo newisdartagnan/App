@@ -8,6 +8,7 @@ use App\Models\Partenaire;
 use App\Models\Specialite;
 use App\Models\TypeConsultation;
 use App\Models\User;
+use App\Models\ZoneDomicile;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -96,6 +97,39 @@ class DemonstrationLocaleSeeder extends Seeder
         $admin->syncRoles([Role::findOrCreate('admin_fonctionnel', 'web')]);
 
         $this->laboratoire();
+        $this->visitesADomicile();
+        $this->consultationDuJour();
+    }
+
+    /**
+     * Consultation du jour : un type pour les certificats demandés le jour
+     * même (voyage, visa), à PRIX FICTIF. Le vrai type et son prix sont
+     * fixés par l'administration (écran « Spécialités et tarifs »).
+     */
+    private function consultationDuJour(): void
+    {
+        $generale = Specialite::where('slug', 'medecine-generale')->first();
+        if ($generale) {
+            TypeConsultation::firstOrCreate(
+                ['specialite_id' => $generale->id, 'nom' => 'Certificat médical (voyage, visa)'],
+                ['duree_minutes' => 15, 'prix' => 10, 'devise' => 'USD', 'actif' => true],
+            );
+        }
+    }
+
+    /**
+     * Visites à domicile : la généraliste de démonstration se déplace, trois
+     * communes sont ouvertes à frais FICTIFS. Les vraies communes, les vrais
+     * frais et les médecins qui se déplacent sont fixés par l'administration.
+     * Rejouable : une commune déjà réglée (frais fixés) n'est pas touchée.
+     */
+    private function visitesADomicile(): void
+    {
+        Medecin::whereHas('user', fn ($q) => $q->where('email', 'medecin.demo@doc-and-i.local'))->update(['visites_domicile' => true]);
+
+        foreach (['Gombe', 'Lemba', 'Limete'] as $commune) {
+            ZoneDomicile::where('commune', $commune)->whereNull('frais')->update(['frais' => 5, 'devise' => 'USD', 'active' => true]);
+        }
     }
 
     /**

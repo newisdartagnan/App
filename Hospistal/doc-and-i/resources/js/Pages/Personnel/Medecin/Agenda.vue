@@ -84,9 +84,20 @@ const ton = (code) => ({
                     <p v-if="rdv.patient" class="mt-1 font-semibold text-slate-900">{{ rdv.patient }}</p>
                     <p v-else class="mt-1 text-sm text-slate-500">Patient et motif affichés seulement pour un rendez-vous confirmé ou une consultation terminée.</p>
                     <p v-if="rdv.motif" class="text-sm text-slate-600">{{ rdv.motif }}</p>
+                    <!-- Visite à domicile confirmée : où aller, et le numéro du patient s'il ne trouve pas la maison. -->
+                    <div v-if="rdv.domicile" class="mt-2 rounded-lg bg-marque-50 p-3 text-sm">
+                        <p class="flex items-center gap-1 font-medium text-marque-900"><Pictogramme nom="maison" :taille="16" /> Visite à domicile</p>
+                        <p class="mt-1 whitespace-pre-line">{{ rdv.domicile.adresse }}</p>
+                        <p>{{ rdv.domicile.commune }}, Kinshasa</p>
+                        <p v-if="rdv.domicile.repere" class="text-slate-600">Repère : {{ rdv.domicile.repere }}</p>
+                        <a :href="`tel:${rdv.domicile.telephone}`" class="mt-1 inline-flex min-h-11 items-center gap-1 font-medium text-marque-700 hover:underline">
+                            <Pictogramme nom="telephone" :taille="16" /> {{ rdv.domicile.telephone }}
+                        </a>
+                    </div>
 
                     <Link v-if="rejoignable(rdv)" :href="`/personnel/medecin/consultation/${rdv.id}`" class="bouton-vert mt-3 sm:w-auto">
-                        <Pictogramme nom="video" /> Rejoindre la consultation
+                        <template v-if="rdv.domicile"><Pictogramme nom="maison" /> Ouvrir la visite</template>
+                        <template v-else><Pictogramme nom="video" /> Rejoindre la consultation</template>
                     </Link>
 
                     <!-- DOS-03 : dossier du patient, pour un rendez-vous qui ouvre la relation de soin (le serveur revérifie). -->
@@ -120,8 +131,8 @@ const ton = (code) => ({
                         <span class="block font-medium">{{ rdv.patient }}</span>
                         <span class="block text-sm text-slate-600"><span class="first-letter:uppercase">{{ rdv.date }}</span>, {{ rdv.heure }}</span>
                         <span class="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-medium" :class="NOTES[rdv.note].classe">{{ NOTES[rdv.note].libelle }}</span>
-                        <!-- Au téléphone : confirmation de l'appel par le patient (vos honoraires en dépendent). -->
-                        <span v-if="rdv.appel" class="mt-1 block text-xs" :class="rdv.appel.startsWith('Appel contesté par') ? 'font-semibold text-amber-800' : 'text-slate-600'">{{ rdv.appel }}</span>
+                        <!-- Au téléphone ou à domicile : confirmation par le patient (vos honoraires en dépendent). -->
+                        <span v-if="rdv.appel" class="mt-1 block text-xs" :class="/^(Appel contesté|Venue contestée) par/.test(rdv.appel) ? 'font-semibold text-amber-800' : 'text-slate-600'">{{ rdv.appel }}</span>
                     </span>
                     <Link :href="`/personnel/medecin/rendez-vous/${rdv.id}/note`" class="bouton-secondaire w-auto">Note</Link>
                 </li>

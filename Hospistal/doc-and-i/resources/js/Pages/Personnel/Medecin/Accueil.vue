@@ -30,7 +30,10 @@ defineProps({ medecin: Object, resume: Object });
             Votre profil est désactivé : vous n'êtes pas proposé aux patients.
         </Alerte>
 
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <TuileChiffre :valeur="resume.demandesDuJour" :libelle="resume.demandesDuJour === 1 ? 'demande du jour en attente' : 'demandes du jour en attente'"
+                          :detail="resume.gardeJusqua ? `De garde jusqu'à ${resume.gardeJusqua}` : 'Pas de garde en ce moment'"
+                          pictogramme="horloge" :couleur="resume.demandesDuJour > 0 ? 'rouge' : 'marque'" href="/personnel/medecin/consultations-du-jour" />
             <TuileChiffre :valeur="resume.rendezVousAVenir" libelle="rendez-vous à venir" pictogramme="calendrier" couleur="marque" href="/personnel/medecin/agenda" />
             <TuileChiffre :valeur="resume.plages" libelle="plages par semaine" pictogramme="horloge" couleur="vert" href="/personnel/medecin/disponibilites" />
             <TuileChiffre :valeur="resume.absencesAVenir" libelle="absences prévues" pictogramme="absence" couleur="ambre" href="/personnel/medecin/absences" />

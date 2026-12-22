@@ -17,6 +17,7 @@ use App\Services\Paiement\Fournisseur\ErreurFournisseur;
 use App\Services\Paiement\Fournisseur\FournisseurPaiement;
 use App\Services\Paiement\Fournisseur\RappelFournisseur;
 use App\Services\Paiement\Fournisseur\RappelInvalide;
+use App\Services\RendezVous\ConsultationDuJourService;
 use App\Services\RendezVous\ReservationService;
 use App\Sms\EnvoyeurSms;
 use App\Support\Montant;
@@ -50,6 +51,7 @@ class PaiementService
         private readonly RemboursementService $remboursements,
         private readonly ReservationService $reservations,
         private readonly EnvoyeurSms $sms,
+        private readonly ?ConsultationDuJourService $consultationDuJour = null,
     ) {}
 
     /**
@@ -541,6 +543,8 @@ class PaiementService
         if (in_array($issue, [ReservationService::CONFIRME, ReservationService::REPRIS], true)) {
             $rdv->refresh();
             $debut = $rdv->debut->setTimezone('Africa/Kinshasa');
+            // Consultation du jour : le médecin qui l'a acceptée sait qu'elle aura lieu (SMS après validation).
+            ($this->consultationDuJour ?? app(ConsultationDuJourService::class))->prevenirMedecinDuPaiement($rdv);
 
             return [
                 $issue === ReservationService::REPRIS ? 'Encaissé ; rendez-vous expiré repris, créneau encore libre (RG-03).' : 'Encaissé ; rendez-vous confirmé.',

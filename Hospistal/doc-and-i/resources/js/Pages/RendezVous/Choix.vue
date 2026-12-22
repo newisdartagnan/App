@@ -28,6 +28,15 @@ const choisirMedecin = (medecin) => {
     typeId.value = null;
 };
 
+// Consultation du jour : les médecins de garde de la spécialité, pas un médecin choisi.
+const aujourdhui = () => {
+    if (!type.value?.reservable) return;
+    router.get(`/consultation/demandes/${props.demande.id}/du-jour`, { type: typeId.value }, {
+        onStart: () => { envoi.value = true; },
+        onFinish: () => { envoi.value = false; },
+    });
+};
+
 const voirCreneaux = () => {
     if (!type.value?.reservable) return;
     router.get(`/consultation/demandes/${props.demande.id}/creneaux`, { type: typeId.value, medecin: medecinId.value }, {
@@ -108,6 +117,20 @@ const voirCreneaux = () => {
             <button type="button" class="bouton mt-4" :disabled="!type?.reservable || envoi" @click="voirCreneaux">
                 Voir les créneaux libres
             </button>
+
+            <div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                <p class="font-semibold text-amber-900">Vous devez consulter aujourd'hui ?</p>
+                <p class="mt-1 text-sm text-amber-900">
+                    Certificat pour un voyage, un visa… Un médecin de garde vous reçoit dans les heures qui viennent, en vidéo ou par téléphone.
+                </p>
+                <p class="mt-1 text-sm text-amber-900">
+                    <template v-if="specialite.de_garde > 0">{{ specialite.de_garde === 1 ? '1 médecin de garde' : `${specialite.de_garde} médecins de garde` }} en ce moment.</template>
+                    <template v-else>Aucun médecin de garde en ce moment.</template>
+                </p>
+                <button type="button" class="bouton-secondaire mt-3" :disabled="!type?.reservable || envoi || specialite.de_garde === 0" @click="aujourdhui">
+                    Aujourd'hui, au plus vite
+                </button>
+            </div>
         </section>
 
         <Link href="/espace" class="bouton-secondaire mt-6">Retour à mon espace</Link>
