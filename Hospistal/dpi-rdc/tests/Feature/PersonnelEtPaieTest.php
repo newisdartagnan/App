@@ -134,9 +134,9 @@ class PersonnelEtPaieTest extends TestCase
         $this->preparer();
         $de = fn (string $nom) => BulletinPaie::whereHas('agent', fn ($q) => $q->where('nom', $nom))->first();
         $this->assertSame(4, BulletinPaie::count());
-        // Six jours sans solde sur vingt-sept ; embauché le 19, douze jours faits.
-        $this->assertEquals([21, round(3000000 * 21 / 27)], [$de('ABSENT')->jours_payes, (float) $de('ABSENT')->brut]);
-        $this->assertEquals([12, round(3000000 * 12 / 27)], [$de('NOUVEAU')->jours_payes, (float) $de('NOUVEAU')->brut]);
+        // Le mois se paie sur 26 jours. Six jours sans solde ; embauché le 19, douze jours faits.
+        $this->assertEquals([20, round(3000000 * 20 / 26)], [$de('ABSENT')->jours_payes, (float) $de('ABSENT')->brut]);
+        $this->assertEquals([12, round(3000000 * 12 / 26)], [$de('NOUVEAU')->jours_payes, (float) $de('NOUVEAU')->brut]);
         $this->assertEqualsWithDelta(1000 * app(\App\Services\DeviseService::class)->taux('USD'), (float) $de('NEGOCIE')->brut, 1);
         // L'État paie son salaire ; l'hôpital, seulement sa prime.
         $this->assertEquals([150000, 150000], [(float) $de('ETAT')->brut, (float) $de('ETAT')->net]);

@@ -105,8 +105,14 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
       QUEUE_CONNECTION: redis
+      ESTABLISHMENT_CODE: ${ESTABLISHMENT_CODE}
+      ESTABLISHMENT_NAME: ${ESTABLISHMENT_NAME}
+    # Il compose les bulletins et les courriels : il lui faut les mêmes vues
+    # et réglages que l'application, sans attendre une image neuve.
     volumes:
       - ./app:/var/www/app
+      - ./resources:/var/www/resources
+      - ./config:/var/www/config
       - ./storage:/var/www/storage
     depends_on:
       - app

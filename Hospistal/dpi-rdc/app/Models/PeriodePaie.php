@@ -54,6 +54,14 @@ class PeriodePaie extends Model
         return Carbon::createFromFormat('Y-m-d', $this->mois.'-01')->locale('fr')->translatedFormat('F Y');
     }
 
+    /** « d'octobre 2026 », « de novembre 2026 ». */
+    public function duMois(): string
+    {
+        $mois = $this->libelleMois();
+
+        return (in_array($mois[0], ['a', 'o'], true) ? "d'" : 'de ').$mois;
+    }
+
     public function debut(): Carbon
     {
         return Carbon::createFromFormat('Y-m-d', $this->mois.'-01')->startOfDay();

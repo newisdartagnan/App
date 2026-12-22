@@ -18,13 +18,15 @@ class AvanceSalaire extends Model
 
     protected $fillable = [
         'numero', 'agent_id', 'date_demande', 'montant', 'mensualites', 'premiere_retenue', 'rembourse',
-        'motif', 'statut', 'reponse', 'depense_id', 'demande_par', 'decide_par', 'decide_le',
+        'motif', 'type', 'statut', 'reponse', 'depense_id', 'demande_par', 'decide_par', 'decide_le',
     ];
 
     protected function casts(): array
     {
         return ['date_demande' => 'date', 'decide_le' => 'datetime', 'montant' => 'decimal:2', 'rembourse' => 'decimal:2'];
     }
+
+    public const TYPES = ['avance' => 'Avance sur salaire', 'quinzaine' => 'Quinzaine'];
 
     public const STATUTS = [
         'demandee' => 'À décider', 'approuvee' => 'Accordée, à verser', 'versee' => 'En remboursement',

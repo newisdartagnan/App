@@ -23,7 +23,7 @@ class MenuEtFilArianeTest extends TestCase
         'dashboard', 'login', 'rubriques.show', 'api.*', 'horizon.*', 'telescope*', 'taches.fragment',
         'messagerie.fil', 'messagerie.non-lus', 'patients.recherche', 'patients.photo', 'compte.photo',
         'patients.empreintes.image', 'examens.pdf', 'examens.piece', 'maintenance.telecharger',
-        'finance.depenses.piece', 'personnel.contrats.document', 'snis.csv', 'patients.carte', 'patients.carte-vaccination', 'hors-ligne',
+        'finance.depenses.piece', 'personnel.contrats.document', 'paie.bulletin.pdf', 'compte.bulletin.pdf', 'snis.csv', 'patients.carte', 'patients.carte-vaccination', 'hors-ligne',
         'livewire.*', 'sanctum.*', 'storage.*',
     ];
 

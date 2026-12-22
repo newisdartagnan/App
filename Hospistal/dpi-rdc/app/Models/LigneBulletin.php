@@ -19,16 +19,22 @@ class LigneBulletin extends Model
 
     protected $fillable = ['bulletin_paie_id', 'rubrique_paie_id', 'code', 'libelle', 'sens', 'base', 'taux', 'montant', 'ordre'];
 
-    /** « 10 % » pour un taux, « 4 » pour des gardes ou des enfants. */
-    public function tauxLisible(): string
+    /**
+     * Le temps et le prix d'une ligne : 26 jours à 30,00, quatre gardes à
+     * 10 000. Rien pour ce qui se paie au mois ou se retient d'un bloc.
+     *
+     * @return array{0: float, 1: float}|null quantité, prix unitaire en francs
+     */
+    public function tempsEtTaux(BulletinPaie $bulletin): ?array
     {
-        // Un salaire de base entier n'a pas besoin de son « 100 % ».
-        if ($this->taux === null || ($this->code === 'BASE' && (float) $this->taux === 100.0)) {
-            return '';
-        }
-        $quantite = $this->rubrique_paie_id !== null && $this->rubrique?->mode !== 'pourcentage';
+        $jours = (float) $bulletin->jours_payes;
+        $mode = $this->rubrique?->mode;
 
-        return rtrim(rtrim(number_format((float) $this->taux, 2, ',', ' '), '0'), ',').($quantite ? '' : "\u{00A0}%");
+        return match (true) {
+            in_array($mode, ['unite', 'par_enfant', 'par_jour'], true) => [(float) $this->taux, (float) $this->base],
+            $this->code === 'BASE', in_array($mode, RubriquePaie::EN_POURCENT, true) && $this->sens === 'gain' && $this->rubrique->proratisee => $jours > 0 ? [$jours, (float) $this->montant / $jours] : null,
+            default => null,
+        };
     }
 
     public function rubrique(): BelongsTo

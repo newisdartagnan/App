@@ -6,9 +6,11 @@ use App\Http\Controllers\Concerns\OutilsDeGestion;
 use App\Models\AbsenceAgent;
 use App\Models\Agent;
 use App\Models\BaremeCategorie;
+use App\Models\BaremeGrade;
 use App\Models\CategorieAgent;
 use App\Models\ContratAgent;
 use App\Models\ElementAgent;
+use App\Models\GradeAgent;
 use App\Models\RubriquePaie;
 use App\Models\Service;
 use App\Models\User;
@@ -37,14 +39,18 @@ class PersonnelController extends Controller
     {
         $this->autoriser('personnel.manage', 'paie.preparer', 'paie.valider');
         $categorie = (string) $request->query('categorie');
+        $grade = (string) $request->query('grade');
         $service = (string) $request->query('service');
         $statut = array_key_exists((string) $request->query('statut'), Agent::STATUTS) ? $request->query('statut') : '';
         $recherche = trim((string) $request->query('recherche'));
         $uuid = fn (string $v) => \Illuminate\Support\Str::isUuid($v) ? $v : null;
 
-        $requete = Agent::with(['categorie', 'service'])
+        $requete = Agent::with(['categorie', 'grade', 'service'])
             ->when($statut !== '', fn ($q) => $q->where('statut', $statut), fn ($q) => $q->where('statut', '<>', 'sorti'))
             ->when($uuid($categorie), fn ($q, $id) => $q->where('categorie_agent_id', $id))
+            ->when($uuid($grade), fn ($q, $id) => $q->where('grade_agent_id', $id))
+            // Pour n'oublier personne en classant.
+            ->when($grade === 'aucune', fn ($q) => $q->whereNull('grade_agent_id'))
             ->when($uuid($service), fn ($q, $id) => $q->where('service_id', $id))
             ->when($recherche !== '', function ($q) use ($recherche) {
                 $like = '%'.mb_strtolower($recherche).'%';
@@ -54,8 +60,8 @@ class PersonnelController extends Controller
 
         if ($request->query('format') === 'csv') {
             return $this->csv('personnel_'.now()->format('Y-m-d'),
-                ['Matricule', 'Nom', 'Sexe', 'Catégorie', 'Fonction', 'Service', 'Régime', 'Embauche', 'Statut', 'Téléphone', 'N° CNSS', 'Personnes à charge', 'Paiement', 'Coordonnées'],
-                $requete->get()->map(fn ($a) => [$a->matricule, $a->nom_complet, $a->sexe, $a->categorie?->libelle, $a->fonction, $a->service?->nom, Agent::REGIMES[$a->regime] ?? $a->regime,
+                ['Matricule', 'Nom', 'Sexe', 'Catégorie', 'Classification', 'Fonction', 'Service', 'Régime', 'Embauche', 'Statut', 'Téléphone', 'N° CNSS', 'Personnes à charge', 'Paiement', 'Coordonnées'],
+                $requete->get()->map(fn ($a) => [$a->matricule, $a->nom_complet, $a->sexe, $a->categorie?->libelle, $a->grade?->code, $a->fonction, $a->service?->nom, Agent::REGIMES[$a->regime] ?? $a->regime,
                     $a->date_embauche?->format('d/m/Y'), Agent::STATUTS[$a->statut] ?? $a->statut, $a->telephone, $a->numero_cnss, $a->personnes_a_charge, Agent::MODES_PAIEMENT[$a->mode_paiement] ?? '', $a->coordonneesPaiement()]));
         }
 
@@ -65,8 +71,8 @@ class PersonnelController extends Controller
             'parCategorie' => CategorieAgent::withCount(['agents' => fn ($q) => $q->where('statut', '<>', 'sorti')])->orderBy('ordre')->get()->where('agents_count', '>', 0),
             'contrats' => $this->personnel->contratsAFinir(),
             'sansFiche' => $this->peut('personnel.manage') ? $this->personnel->comptesSansFiche()->count() : 0,
-            'categories' => CategorieAgent::orderBy('ordre')->get(), 'services' => Service::where('is_active', true)->orderBy('nom')->get(['id', 'nom']),
-            'filtres' => compact('categorie', 'service', 'statut', 'recherche'), 'peutGerer' => $this->peut('personnel.manage'),
+            'categories' => CategorieAgent::orderBy('ordre')->get(), 'grades' => GradeAgent::orderBy('ordre')->get(), 'services' => Service::where('is_active', true)->orderBy('nom')->get(['id', 'nom']),
+            'filtres' => compact('categorie', 'grade', 'service', 'statut', 'recherche'), 'peutGerer' => $this->peut('personnel.manage'),
         ]);
     }
 
@@ -88,6 +94,7 @@ class PersonnelController extends Controller
     {
         return [
             'categories' => CategorieAgent::where('est_actif', true)->orWhere('id', $agent?->categorie_agent_id)->orderBy('ordre')->get(),
+            'grades' => GradeAgent::where('est_actif', true)->orWhere('id', $agent?->grade_agent_id)->orderBy('ordre')->get(),
             'services' => Service::where('is_active', true)->orderBy('nom')->get(['id', 'nom']),
             'comptes' => User::where('is_active', true)->whereNotIn('id', Agent::whereNotNull('user_id')->when($agent, fn ($q) => $q->whereKeyNot($agent->id))->select('user_id'))->orderBy('nom')->get(['id', 'nom', 'prenom', 'matricule']),
         ];
@@ -118,12 +125,12 @@ class PersonnelController extends Controller
             'etat_civil' => ['nullable', Rule::in(array_keys(Agent::ETATS_CIVILS))], 'telephone' => 'nullable|string|max:40', 'email' => 'nullable|email|max:150',
             'adresse' => 'nullable|string|max:500', 'personne_a_prevenir' => 'nullable|string|max:200',
             'personnes_a_charge' => 'nullable|integer|min:0|max:30', 'enfants_a_charge' => 'nullable|integer|min:0|max:30',
-            'categorie_agent_id' => 'required|uuid|exists:categories_agent,id', 'service_id' => 'nullable|uuid|exists:services,id',
+            'categorie_agent_id' => 'required|uuid|exists:categories_agent,id', 'grade_agent_id' => 'nullable|uuid|exists:grades_agent,id', 'service_id' => 'nullable|uuid|exists:services,id',
             'user_id' => ['nullable', 'uuid', 'exists:users,id', Rule::unique('agents', 'user_id')->ignore($agent?->id)],
             'fonction' => 'nullable|string|max:150', 'regime' => ['required', Rule::in(array_keys(Agent::REGIMES))],
             'date_embauche' => 'nullable|date', 'statut' => ['nullable', Rule::in(['actif', 'suspendu'])],
             'numero_cnss' => 'nullable|string|max:50', 'numero_ordre' => 'nullable|string|max:50',
-            'salaire_base' => 'nullable|numeric|min:0', 'devise_salaire' => 'nullable|in:CDF,USD',
+            'salaire_base' => 'nullable|numeric|min:0', 'devise_salaire' => 'nullable|in:CDF,USD', 'devise_paie' => 'nullable|in:CDF,USD',
             'mode_paiement' => ['required', Rule::in(array_keys(Agent::MODES_PAIEMENT))],
             'banque' => 'nullable|string|max:100', 'numero_compte' => 'nullable|string|max:100', 'numero_mobile_money' => 'nullable|string|max:40',
             'observations' => 'nullable|string|max:2000',
@@ -147,7 +154,7 @@ class PersonnelController extends Controller
         $this->autoriser('personnel.manage', 'paie.preparer', 'paie.valider');
 
         return view('personnel.show', [
-            'agent' => $agent->load(['categorie.baremes.rubrique', 'service', 'user', 'contrats', 'elements.rubrique', 'avances']),
+            'agent' => $agent->load(['categorie.baremes.rubrique', 'grade.baremes.rubrique', 'service', 'user', 'contrats', 'elements.rubrique', 'avances']),
             'absences' => $agent->absences()->with('decidePar')->limit(20)->get(),
             'bulletins' => $agent->bulletins()->with('periode')->whereHas('periode', fn ($q) => $q->where('statut', '<>', 'brouillon'))
                 ->join('periodes_paie', 'periodes_paie.id', '=', 'bulletins_paie.periode_paie_id')->orderByDesc('periodes_paie.mois')->select('bulletins_paie.*')->limit(12)->get(),
@@ -280,7 +287,12 @@ class PersonnelController extends Controller
         $this->autoriser('personnel.manage', 'paie.preparer', 'paie.valider');
 
         return view('personnel.categories', [
-            'categories' => CategorieAgent::with('baremes.rubrique')->withCount(['agents' => fn ($q) => $q->where('statut', '<>', 'sorti')])->orderBy('ordre')->get(),
+            'categories' => CategorieAgent::with('baremes.rubrique')->withCount([
+                'agents' => fn ($q) => $q->where('statut', '<>', 'sorti'),
+                // Ceux qui n'ont que la catégorie pour leur donner un salaire.
+                'agents as sans_salaire_count' => fn ($q) => $q->where('statut', '<>', 'sorti')->whereNull('salaire_base')->whereNotIn('regime', ['etat', 'stagiaire'])
+                    ->whereDoesntHave('grade', fn ($g) => $g->where('salaire_base', '>', 0)),
+            ])->orderBy('ordre')->get(),
             'rubriques' => RubriquePaie::orderBy('ordre')->get(),
             'peutRegler' => $this->peut('paie.valider', 'personnel.manage'),
         ]);
@@ -298,33 +310,90 @@ class PersonnelController extends Controller
         DB::transaction(function () use ($d, $categorie) {
             $entete = ['code' => mb_strtoupper($d['code']), 'libelle' => $d['libelle'], 'salaire_base' => $d['salaire_base'] ?? 0, 'devise' => $d['devise']];
             $categorie = $categorie?->exists ? tap($categorie)->update($entete) : CategorieAgent::create($entete + ['ordre' => (int) CategorieAgent::max('ordre') + 1]);
-            $connues = RubriquePaie::pluck('id')->flip();
-            foreach ($d['bareme'] ?? [] as $rubriqueId => $ligne) {
-                if (! $connues->has($rubriqueId)) {
-                    continue;
-                }
-                $cle = ['categorie_agent_id' => $categorie->id, 'rubrique_paie_id' => $rubriqueId];
-                (float) ($ligne['valeur'] ?? 0) > 0
-                    ? BaremeCategorie::updateOrCreate($cle, ['valeur' => $ligne['valeur'], 'devise' => $ligne['devise'] ?? 'CDF'])
-                    : BaremeCategorie::where($cle)->delete();
-            }
+            $this->enregistrerBareme(BaremeCategorie::class, ['categorie_agent_id' => $categorie->id], $d['bareme'] ?? []);
         });
 
         return back()->with('success', "Catégorie « {$d['libelle']} » enregistrée.");
     }
 
+    /** Une valeur vide ou nulle retire la ligne du barème. */
+    private function enregistrerBareme(string $modele, array $a, array $bareme): void
+    {
+        $connues = RubriquePaie::pluck('id')->flip();
+        foreach ($bareme as $rubriqueId => $ligne) {
+            if (! $connues->has($rubriqueId)) {
+                continue;
+            }
+            $cle = $a + ['rubrique_paie_id' => $rubriqueId];
+            (float) ($ligne['valeur'] ?? 0) > 0
+                ? $modele::updateOrCreate($cle, ['valeur' => $ligne['valeur'], 'devise' => $ligne['devise'] ?? 'CDF'])
+                : $modele::where($cle)->delete();
+        }
+    }
+
+    // ── Classification professionnelle ───────────────────────────────────
+
+    public function classification(): View
+    {
+        $this->autoriser('personnel.manage', 'paie.preparer', 'paie.valider');
+
+        return view('personnel.classification', [
+            'grades' => GradeAgent::with('baremes.rubrique')->withCount(['agents' => fn ($q) => $q->where('statut', '<>', 'sorti')])->orderBy('ordre')->orderBy('code')->get(),
+            'sansGrade' => Agent::where('statut', '<>', 'sorti')->whereNull('grade_agent_id')->count(),
+            'rubriques' => RubriquePaie::where('est_actif', true)->orderBy('ordre')->get(),
+            'peutRegler' => $this->peut('paie.valider', 'personnel.manage'), 'peutGerer' => $this->peut('personnel.manage'),
+        ]);
+    }
+
+    public function enregistrerGrade(Request $request, ?GradeAgent $grade = null): RedirectResponse
+    {
+        $this->autoriser('paie.valider', 'personnel.manage');
+        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
+        $d = $request->validate([
+            'code' => ['required', 'string', 'max:20', Rule::unique('grades_agent', 'code')->ignore($grade?->id)],
+            'libelle' => 'required|string|max:150', 'groupe' => 'nullable|string|max:80', 'ordre' => 'nullable|integer|min:0|max:999',
+            'salaire_base' => 'nullable|numeric|min:0', 'devise' => 'required|in:CDF,USD', 'unite' => 'required|in:mois,jour',
+            'bareme' => 'nullable|array', 'bareme.*.valeur' => 'nullable|numeric|min:0', 'bareme.*.devise' => 'nullable|in:CDF,USD',
+        ], ['code.unique' => 'Ce code est déjà pris.', 'code.required' => 'Donnez un code : M1, M2, C1…']);
+
+        DB::transaction(function () use ($d, $grade, $request) {
+            $entete = [
+                'code' => $d['code'], 'libelle' => $d['libelle'], 'groupe' => $d['groupe'] ?? null, 'ordre' => $d['ordre'] ?? (int) GradeAgent::max('ordre') + 1,
+                'salaire_base' => $d['salaire_base'] ?? 0, 'devise' => $d['devise'], 'par_jour' => $d['unite'] === 'jour',
+                'est_actif' => $grade?->exists ? $request->boolean('est_actif') : true,
+            ];
+            $grade = $grade?->exists ? tap($grade)->update($entete) : GradeAgent::create($entete);
+            $this->enregistrerBareme(BaremeGrade::class, ['grade_agent_id' => $grade->id], $d['bareme'] ?? []);
+        });
+
+        return redirect()->route('personnel.classification')->with('success', "Classification {$d['code']} enregistrée. Elle comptera au prochain calcul de la paie.");
+    }
+
+    /** Classe d'un coup les agents cochés dans la liste. */
+    public function classer(Request $request): RedirectResponse
+    {
+        $this->autoriser('personnel.manage');
+        $d = $request->validate([
+            'agents' => 'required|array|max:500', 'agents.*' => 'uuid', 'grade_agent_id' => ['required', Rule::when($request->input('grade_agent_id') !== 'aucune', ['uuid', 'exists:grades_agent,id'])],
+        ], ['agents.required' => 'Cochez au moins un agent.', 'grade_agent_id.required' => 'Choisissez la classification à donner.']);
+        $grade = $d['grade_agent_id'] === 'aucune' ? null : GradeAgent::findOrFail($d['grade_agent_id']);
+        $n = Agent::whereIn('id', $d['agents'])->update(['grade_agent_id' => $grade?->id]);
+
+        return back()->with('success', $grade ? "{$n} agent(s) classé(s) {$grade->code}." : "Classification retirée à {$n} agent(s).");
+    }
+
     public function enregistrerRubrique(Request $request, ?RubriquePaie $rubrique = null): RedirectResponse
     {
         $this->autoriser('paie.valider', 'personnel.manage');
+        $request->merge(['code' => mb_strtoupper(trim((string) $request->input('code')))]);
         $d = $request->validate([
-            'code' => ['required', 'string', 'max:20', Rule::unique('rubriques_paie', 'code')->ignore($rubrique?->id), Rule::notIn(['BASE', 'CNSS', 'IPR', 'AVANCE', 'CNSSP', 'INPP', 'ONEM'])],
+            'code' => ['required', 'string', 'max:20', Rule::unique('rubriques_paie', 'code')->ignore($rubrique?->id), Rule::notIn(RubriquePaie::RESERVES)],
             'libelle' => 'required|string|max:150', 'sens' => ['required', Rule::in(array_keys(RubriquePaie::SENS))], 'mode' => ['required', Rule::in(array_keys(RubriquePaie::MODES))],
         ], ['code.not_in' => 'Ce code est réservé aux lignes calculées.']);
         foreach (['imposable', 'cotisable', 'proratisee', 'a_reverser'] as $case) {
             $d[$case] = $request->boolean($case);
         }
         $d['est_actif'] = $rubrique?->exists ? $request->boolean('est_actif') : true;
-        $d['code'] = mb_strtoupper($d['code']);
         $rubrique?->exists ? $rubrique->update($d) : RubriquePaie::create($d + ['ordre' => (int) RubriquePaie::max('ordre') + 1]);
 
         return back()->with('success', "Rubrique de paie « {$d['libelle']} » enregistrée.");
