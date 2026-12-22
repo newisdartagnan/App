@@ -25,7 +25,7 @@ class MedecinAdminController extends Controller
     public function modifier(Request $request, string $user): RedirectResponse
     {
         $medecin = Medecin::where('user_id', $user)->firstOrFail();
-        $this->comptes->modifierMedecin($medecin, $request->user(), $request->only(['specialite', 'presentation']));
+        $this->comptes->modifierMedecin($medecin, $request->user(), $request->only(['specialite', 'presentation', 'visites_domicile']));
 
         return redirect()->route('personnel.admin.personnel.fiche', $user)->with('succes', 'Profil du médecin enregistré.');
     }

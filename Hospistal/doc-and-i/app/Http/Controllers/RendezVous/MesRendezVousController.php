@@ -99,10 +99,19 @@ class MesRendezVousController extends Controller
                 'reports_epuises' => $confirme && $avantDebut && $reportsEpuises,
                 'payer' => $enAttente && $rdv->expire_le > $maintenant,
                 // TLC-01 : la salle est ouverte 10 minutes avant et jusqu'à une heure après la fin.
-                'rejoindre' => $confirme && ! $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                'rejoindre' => $confirme && ! $rdv->sansAppelVideo() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
                 // Au téléphone : le patient attend l'appel et peut signaler l'absence du médecin.
                 'suivre_appel' => $confirme && $rdv->estParTelephone() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
+                // À domicile : le patient attend le médecin et peut signaler qu'il n'est pas venu.
+                'suivre_visite' => $confirme && $rdv->estADomicile() && app(AccesConsultation::class)->dansLaFenetre($rdv, $maintenant),
             ],
+            // À domicile : où le médecin viendra (données du patient lui-même) et la part du déplacement dans le prix.
+            'domicile' => $rdv->estADomicile() ? [
+                'commune' => $rdv->domicile_commune,
+                'adresse' => $rdv->domicile_adresse,
+                'repere' => $rdv->domicile_repere,
+                'frais' => Affichage::montant((string) $rdv->frais_deplacement, $rdv->devise),
+            ] : null,
             // Au téléphone, consultation terminée : « j'ai bien été appelé » (une fois, dans le délai).
             'confirmationAppel' => ConfirmationAppel::pourLePatient($rdv),
             // Le numéro sur lequel le médecin appellera (celui du compte, vérifié par SMS).
@@ -171,8 +180,9 @@ class MesRendezVousController extends Controller
             return redirect()->route('rdv.voir', $rdv)->withErrors(['creneau' => 'Seul un rendez-vous confirmé, pas encore commencé, peut être déplacé.']);
         }
 
+        // À domicile : seulement les heures qui laissent le temps du trajet.
         $liste = array_values(array_filter(
-            $creneaux->creneaux($rdv->medecin, $rdv->typeConsultation, $rdv->id),
+            $creneaux->creneaux($rdv->medecin, $rdv->typeConsultation, $rdv->id, $rdv->estADomicile()),
             fn (CarbonImmutable $debut) => $debut->getTimestamp() !== $rdv->debut->getTimestamp()
         ));
 

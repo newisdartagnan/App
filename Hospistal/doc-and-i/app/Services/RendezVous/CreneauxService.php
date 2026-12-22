@@ -2,6 +2,7 @@
 
 namespace App\Services\RendezVous;
 
+use App\Enums\ModeConsultation;
 use App\Enums\StatutRendezVous;
 use App\Models\Medecin;
 use App\Models\RendezVous;
@@ -23,6 +24,11 @@ use Illuminate\Support\Collection;
  * que soit la durée de ce dernier, s'il est passé, ou s'il commence dans moins
  * de delai_minimum_minutes. Tout est calculé à partir de now() : les tests
  * fixent l'heure avec travelTo().
+ *
+ * Visites à domicile : seulement chez un médecin qui se déplace ; entre une
+ * visite et toute autre consultation du médecin, le temps de trajet
+ * (domicile.trajet_minutes) reste libre, avant comme après. Entre deux
+ * consultations sans déplacement, aucune marge.
  */
 class CreneauxService
 {
@@ -88,11 +94,17 @@ class CreneauxService
      * (aujourd'hui compris).
      *
      * @param  string|null  $ignorer  rendez-vous à ne pas compter comme occupant (son propre report)
+     * @param  bool  $domicile  créneaux d'une visite à domicile (trajet compris)
      * @return list<CarbonImmutable>
      */
-    public function creneaux(Medecin $medecin, TypeConsultation $type, ?string $ignorer = null): array
+    public function creneaux(Medecin $medecin, TypeConsultation $type, ?string $ignorer = null, bool $domicile = false): array
     {
+        if ($domicile && ! $medecin->visites_domicile) {
+            return [];
+        }
+
         $maintenant = CarbonImmutable::now(config('app.timezone'));
+        $trajet = self::trajetMinutes();
         $auPlusTot = $maintenant->addMinutes((int) config('doc-and-i.rendez_vous.delai_minimum_minutes'));
         $premierJour = $maintenant->startOfDay();
         $finHorizon = $premierJour->addDays((int) config('doc-and-i.rendez_vous.horizon_jours'));
@@ -107,10 +119,10 @@ class CreneauxService
 
         $occupes = self::occupants(RendezVous::query(), $maintenant)
             ->where('medecin_id', $medecin->id)
-            ->where('debut', '<', $finHorizon)
-            ->where('fin', '>', $maintenant)
+            ->where('debut', '<', $finHorizon->addMinutes($trajet))
+            ->where('fin', '>', $maintenant->subMinutes($trajet))
             ->when($ignorer, fn (Builder $q) => $q->whereKeyNot($ignorer))
-            ->get(['debut', 'fin']);
+            ->get(['debut', 'fin', 'mode']);
 
         $creneaux = [];
 
@@ -121,7 +133,7 @@ class CreneauxService
                 for ($debut = $jour->setTimeFromTimeString($plage->heure_debut); $debut->addMinutes($duree) <= $finPlage; $debut = $debut->addMinutes($duree)) {
                     $fin = $debut->addMinutes($duree);
 
-                    if ($debut < $auPlusTot || $this->touche($absences, $debut, $fin) || $this->touche($occupes, $debut, $fin)) {
+                    if ($debut < $auPlusTot || $this->touche($absences, $debut, $fin) || $this->toucheAvecTrajet($occupes, $debut, $fin, $domicile, $trajet)) {
                         continue;
                     }
 
@@ -136,12 +148,12 @@ class CreneauxService
         return array_values($creneaux);
     }
 
-    /** Ce créneau fait-il partie de ceux que le service proposerait ? */
-    public function estPropose(Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut, ?string $ignorer = null): bool
+    /** Ce créneau fait-il partie de ceux que le service proposerait (à domicile : trajet compris) ? */
+    public function estPropose(Medecin $medecin, TypeConsultation $type, DateTimeInterface $debut, ?string $ignorer = null, bool $domicile = false): bool
     {
         $instant = $debut->getTimestamp();
 
-        foreach ($this->creneaux($medecin, $type, $ignorer) as $creneau) {
+        foreach ($this->creneaux($medecin, $type, $ignorer, $domicile) as $creneau) {
             if ($creneau->getTimestamp() === $instant) {
                 return true;
             }
@@ -153,14 +165,16 @@ class CreneauxService
     /**
      * « Premier médecin disponible » (RDV-03) : les créneaux de tous les
      * médecins réservables de la spécialité du type. Chaque heure n'apparaît
-     * qu'une fois, avec le premier médecin libre à cette heure.
+     * qu'une fois, avec le premier médecin libre à cette heure. À domicile :
+     * parmi les médecins qui se déplacent, trajet compris.
      *
      * @return list<array{debut: CarbonImmutable, medecin: Medecin}>
      */
-    public function premiersDisponibles(TypeConsultation $type): array
+    public function premiersDisponibles(TypeConsultation $type, bool $domicile = false): array
     {
         $medecins = Medecin::reservables()
             ->where('specialite_id', $type->specialite_id)
+            ->when($domicile, fn (Builder $q) => $q->where('visites_domicile', true))
             ->with('user')
             ->orderBy('created_at')
             ->orderBy('id')
@@ -169,7 +183,7 @@ class CreneauxService
         $creneaux = [];
 
         foreach ($medecins as $medecin) {
-            foreach ($this->creneaux($medecin, $type) as $debut) {
+            foreach ($this->creneaux($medecin, $type, null, $domicile) as $debut) {
                 $creneaux[$debut->getTimestamp()] ??= ['debut' => $debut, 'medecin' => $medecin];
             }
         }
@@ -177,6 +191,30 @@ class CreneauxService
         ksort($creneaux);
 
         return array_values($creneaux);
+    }
+
+    /** Temps de trajet gardé libre autour d'une visite à domicile, en minutes. */
+    public static function trajetMinutes(): int
+    {
+        return max(0, (int) config('doc-and-i.domicile.trajet_minutes'));
+    }
+
+    /**
+     * Le créneau [$debut, $fin) touche-t-il un rendez-vous, marge de trajet
+     * comprise quand l'un des deux est une visite à domicile ?
+     *
+     * @param  Collection<int, RendezVous>  $rendezVous
+     */
+    private function toucheAvecTrajet(Collection $rendezVous, CarbonImmutable $debut, CarbonImmutable $fin, bool $domicile, int $trajet): bool
+    {
+        foreach ($rendezVous as $rdv) {
+            $marge = $domicile || $rdv->mode === ModeConsultation::Domicile ? $trajet : 0;
+            if ($rdv->debut < $fin->addMinutes($marge) && $rdv->fin > $debut->subMinutes($marge)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param  Collection<int, Model>  $periodes */

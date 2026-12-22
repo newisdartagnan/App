@@ -10,7 +10,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** Au téléphone : le patient confirme (ou conteste) que le médecin l'a bien appelé. Seulement pour SES rendez-vous. */
+/**
+ * Au téléphone et à domicile : le patient confirme (ou conteste) l'appel ou la
+ * venue du médecin, ou l'absence que le médecin a notée. Seulement pour SES
+ * rendez-vous.
+ */
 class ConfirmationAppelController extends Controller
 {
     use ControleDuPatient;
@@ -29,8 +33,6 @@ class ConfirmationAppelController extends Controller
             return back()->withErrors(['appel' => $refus->getMessage()]);
         }
 
-        return back()->with('succes', $donnees['reponse'] === ConfirmationAppel::CONFIRME
-            ? 'Merci : nous avons noté que le médecin vous a bien appelé.'
-            : 'Merci de nous avoir prévenus. La caisse vérifie et vous tiendra informé ; vous pourrez être remboursé.');
+        return back()->with('succes', ConfirmationAppel::merci($rendezVous, $donnees['reponse']));
     }
 }

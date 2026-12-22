@@ -15,12 +15,15 @@ class Medecin extends Model
 
     protected $table = 'medecins';
 
-    /** ordre_verifie_le n'est pas « fillable » : seul un administrateur le pose, explicitement. */
-    protected $fillable = ['specialite_id', 'numero_ordre', 'presentation', 'langues', 'actif'];
+    /**
+     * ordre_verifie_le n'est pas « fillable » : seul un administrateur le pose, explicitement.
+     * visites_domicile : le médecin se déplace chez les patients (choix de l'administration).
+     */
+    protected $fillable = ['specialite_id', 'numero_ordre', 'presentation', 'langues', 'actif', 'visites_domicile'];
 
     protected function casts(): array
     {
-        return ['ordre_verifie_le' => 'datetime', 'langues' => 'array', 'actif' => 'boolean'];
+        return ['ordre_verifie_le' => 'datetime', 'langues' => 'array', 'actif' => 'boolean', 'visites_domicile' => 'boolean'];
     }
 
     public function user(): BelongsTo
