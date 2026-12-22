@@ -23,12 +23,22 @@ use Illuminate\Validation\ValidationException;
  *
  * Chaque requête revérifie l'accès (AccesConsultation) : bon rôle dans CE
  * rendez-vous, rendez-vous confirmé, salle ouverte, dans la fenêtre horaire.
+ * Une offre porte l'identifiant de sa négociation (« session »), que la réponse
+ * renvoie : une réponse en retard ne s'applique pas à une offre plus récente.
+ * « etat » : micro, caméra et réception de l'image et du son de l'autre (le
+ * médecin sait que le patient le voit), plafonné par émetteur.
  * Chacun ne lit que les signaux adressés à son rôle. Taille et forme
  * validées ; débit borné par le limiteur « signaux-consultation » des routes.
  */
 final class Signalisation
 {
-    public const TYPES = ['offre', 'reponse', 'candidat', 'raccroche', 'audio_seul', 'pret'];
+    public const TYPES = ['offre', 'reponse', 'candidat', 'raccroche', 'audio_seul', 'pret', 'etat'];
+
+    /** Champs de l'état d'un participant : ce qu'il envoie et ce qu'il reçoit de l'autre. */
+    private const CHAMPS_ETAT = ['micro', 'camera', 'video_recue', 'audio_recu'];
+
+    /** Réception pas encore mesurée (juste après la connexion) : null, « inconnu ». */
+    private const CHAMPS_RECEPTION = ['video_recue', 'audio_recu'];
 
     /** Un signal plus vieux ne sert plus à rien (purge planifiée). */
     public const DUREE_VIE_MINUTES = 120;
@@ -106,6 +116,11 @@ final class Signalisation
 
         if ($type === 'candidat' && (clone $signaux)->where('type', 'candidat')->count() >= (int) $config['candidats_max_par_consultation']) {
             throw new ThrottleRequestsException('Trop de candidats réseau pour cette consultation.');
+        }
+
+        // Les états ne doivent pas épuiser le plafond total : la négociation doit toujours pouvoir reprendre.
+        if ($type === 'etat' && (clone $signaux)->where('emetteur_id', $user->id)->where('type', 'etat')->count() >= (int) $config['etats_max_par_emetteur']) {
+            throw new ThrottleRequestsException('Trop de changements d\'état pour cette consultation.');
         }
 
         if ((clone $signaux)->count() >= (int) $config['signaux_max_par_consultation']) {
@@ -219,6 +234,7 @@ final class Signalisation
                 ? ['actif' => $charge['actif'], 'raison' => $charge['raison']]
                 : throw $refus('Signal « audio seul » mal formé.'),
             'raccroche', 'pret' => $charge === [] ? [] : throw $refus('Ce signal ne porte pas de données.'),
+            'etat' => $this->etat($charge, $refus),
             default => throw ValidationException::withMessages(['type' => 'Type de signal inconnu.']),
         };
     }
@@ -229,7 +245,31 @@ final class Signalisation
             throw $refus('Description de session mal formée.');
         }
 
-        return ['type' => $attendu, 'sdp' => $charge['sdp']];
+        $description = ['type' => $attendu, 'sdp' => $charge['sdp']];
+        // Identifiant de la négociation : posé par le médecin sur l'offre, renvoyé par le patient dans la réponse.
+        if (array_key_exists('session', $charge) && $charge['session'] !== null) {
+            if (! is_string($charge['session']) || ! Str::isUuid($charge['session'])) {
+                throw $refus('Identifiant de négociation mal formé.');
+            }
+            $description['session'] = $charge['session'];
+        }
+
+        return $description;
+    }
+
+    private function etat(array $charge, \Closure $refus): array
+    {
+        $etat = [];
+        foreach (self::CHAMPS_ETAT as $champ) {
+            $valeur = $charge[$champ] ?? null;
+            $inconnuPermis = $valeur === null && in_array($champ, self::CHAMPS_RECEPTION, true);
+            if (! array_key_exists($champ, $charge) || ! (is_bool($valeur) || $inconnuPermis)) {
+                throw $refus('Signal « état » mal formé.');
+            }
+            $etat[$champ] = $valeur;
+        }
+
+        return $etat;
     }
 
     private function candidat(array $charge, \Closure $refus): array

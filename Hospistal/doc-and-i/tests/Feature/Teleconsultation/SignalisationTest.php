@@ -101,6 +101,59 @@ class SignalisationTest extends TestCase
         $this->assertSame([], $this->lecturePatient(PHP_INT_MAX)->json('signaux'));
     }
 
+    public function test_l_offre_et_la_reponse_portent_l_identifiant_de_leur_negociation(): void
+    {
+        // Le patient renvoie l'identifiant de l'offre à laquelle il répond : le médecin
+        // écarte une réponse arrivée en retard pour une offre qu'il a déjà remplacée.
+        $session = (string) Str::uuid();
+        $this->envoiMedecin('offre', $this->offre() + ['session' => $session, 'espion' => 'x'])->assertCreated();
+        $this->assertEquals($this->offre() + ['session' => $session], $this->lecturePatient()->json('signaux.0.charge'));
+
+        $this->envoiPatient('reponse', ['type' => 'answer', 'sdp' => self::SDP, 'session' => $session])->assertCreated();
+        $this->assertEquals(['type' => 'answer', 'sdp' => self::SDP, 'session' => $session], $this->lectureMedecin()->json('signaux.0.charge'));
+    }
+
+    public function test_l_etat_du_micro_de_la_camera_et_de_la_reception_va_a_l_autre(): void
+    {
+        // Chacun dit s'il a coupé son micro ou sa caméra, et s'il reçoit l'image et le son de l'autre :
+        // le médecin sait que le patient le voit et l'entend.
+        $etat = ['micro' => false, 'camera' => true, 'video_recue' => true, 'audio_recu' => true];
+        $this->envoiPatient('etat', $etat + ['espion' => 'x'])->assertCreated();
+        $this->envoiMedecin('etat', ['micro' => true, 'camera' => false, 'video_recue' => false, 'audio_recu' => true])->assertCreated();
+
+        $this->assertEquals([['type' => 'etat', 'charge' => $etat]], array_map(
+            fn ($s) => ['type' => $s['type'], 'charge' => $s['charge']], $this->lectureMedecin()->json('signaux')));
+        $this->assertSame(['etat'], array_column($this->lecturePatient()->json('signaux'), 'type'));
+    }
+
+    public function test_une_reception_pas_encore_mesuree_est_dite_inconnue(): void
+    {
+        // Juste après la connexion, rien n'est encore mesuré : « inconnu » (null), pas « rien reçu »,
+        // pour ne pas inquiéter l'autre à tort.
+        $etat = ['micro' => true, 'camera' => true, 'video_recue' => null, 'audio_recu' => null];
+        $this->envoiPatient('etat', $etat)->assertCreated();
+
+        // null reste null (pas false) ; l'ordre des clés n'est pas garanti par jsonb.
+        $charge = $this->lectureMedecin()->json('signaux.0.charge');
+        ksort($charge);
+        ksort($etat);
+        $this->assertSame($etat, $charge);
+    }
+
+    public function test_les_etats_sont_plafonnes_par_emetteur_sans_entamer_la_negociation(): void
+    {
+        config(['doc-and-i.teleconsultation.etats_max_par_emetteur' => 2]);
+        $etat = ['micro' => true, 'camera' => true, 'video_recue' => true, 'audio_recu' => true];
+
+        $this->envoiPatient('etat', $etat)->assertCreated();
+        $this->envoiPatient('etat', $etat)->assertCreated();
+        $this->envoiPatient('etat', $etat)->assertStatus(429)->assertJson(['message' => 'Trop de changements d\'état pour cette consultation.']);
+
+        $this->envoiMedecin('etat', $etat)->assertCreated();
+        $this->envoiPatient('pret')->assertCreated();
+        $this->assertSame(4, SignalConsultation::count());
+    }
+
     public function test_pret_et_audio_seul_vont_au_medecin(): void
     {
         $this->envoiPatient('pret')->assertCreated();
@@ -167,6 +220,12 @@ class SignalisationTest extends TestCase
             'audio seul sans raison' => ['audio_seul', ['actif' => true]],
             'audio seul en texte' => ['audio_seul', ['actif' => 'oui', 'raison' => 'manuel']],
             'raccroche avec données' => ['raccroche', ['message' => 'x']],
+            'négociation qui n\'est pas un identifiant' => ['offre', ['type' => 'offer', 'sdp' => self::SDP, 'session' => '1 OR 1=1']],
+            'réponse à une négociation en nombre' => ['reponse', ['type' => 'answer', 'sdp' => self::SDP, 'session' => 42]],
+            'état incomplet' => ['etat', ['micro' => true, 'camera' => true]],
+            'état en texte' => ['etat', ['micro' => 'oui', 'camera' => true, 'video_recue' => true, 'audio_recu' => true]],
+            'micro inconnu' => ['etat', ['micro' => null, 'camera' => true, 'video_recue' => null, 'audio_recu' => null]],
+            'caméra inconnue' => ['etat', ['micro' => true, 'camera' => null, 'video_recue' => true, 'audio_recu' => true]],
         ];
     }
 

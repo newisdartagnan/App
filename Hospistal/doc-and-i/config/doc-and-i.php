@@ -128,6 +128,9 @@ return [
         'candidat_octets_max' => 1024,
         'candidats_max_par_consultation' => 300,
         'signaux_max_par_consultation' => 600,
+        // États (micro, caméra, réception) : envoyés aux changements seulement,
+        // plafonnés par participant pour laisser la place à la négociation.
+        'etats_max_par_emetteur' => 150,
         'lecture_signaux_max' => 100,
         'lecture_octets_max' => 64 * 1024,
         // Avec un serveur TURN, tout passe par le relais (iceTransportPolicy
