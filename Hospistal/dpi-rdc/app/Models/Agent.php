@@ -18,8 +18,8 @@ class Agent extends Model
     protected $fillable = [
         'establishment_id', 'user_id', 'matricule', 'nom', 'postnom', 'prenom', 'sexe', 'date_naissance', 'lieu_naissance',
         'etat_civil', 'telephone', 'email', 'adresse', 'personne_a_prevenir', 'personnes_a_charge', 'enfants_a_charge',
-        'categorie_agent_id', 'service_id', 'fonction', 'regime', 'date_embauche', 'date_sortie', 'motif_sortie', 'statut',
-        'numero_cnss', 'numero_ordre', 'soumis_cnss', 'soumis_ipr', 'salaire_base', 'devise_salaire',
+        'categorie_agent_id', 'grade_agent_id', 'service_id', 'fonction', 'regime', 'date_embauche', 'date_sortie', 'motif_sortie', 'statut',
+        'numero_cnss', 'numero_ordre', 'soumis_cnss', 'soumis_ipr', 'salaire_base', 'devise_salaire', 'devise_paie',
         'mode_paiement', 'banque', 'numero_compte', 'numero_mobile_money', 'observations',
     ];
 
@@ -45,6 +45,12 @@ class Agent extends Model
     public function categorie(): BelongsTo
     {
         return $this->belongsTo(CategorieAgent::class, 'categorie_agent_id');
+    }
+
+    /** Sa classification professionnelle : M1, M2, M3… */
+    public function grade(): BelongsTo
+    {
+        return $this->belongsTo(GradeAgent::class, 'grade_agent_id');
     }
 
     public function service(): BelongsTo
@@ -94,6 +100,30 @@ class Agent extends Model
             'virement' => trim(($this->banque ?? '').' '.($this->numero_compte ?? '')) ?: null,
             'mobile_money' => $this->numero_mobile_money ?: null,
             default => null,
+        };
+    }
+
+    /** Un agent de l'État ou un stagiaire ne touche ici que ses primes. */
+    public function sansSalaireDeGrille(): bool
+    {
+        return $this->salaire_base === null && in_array($this->regime, ['etat', 'stagiaire'], true);
+    }
+
+    /**
+     * D'où vient son salaire de base : le sien, sinon celui de sa
+     * classification, sinon celui de sa catégorie.
+     *
+     * @return array{montant: float, devise: string, par_jour: bool, origine: string}
+     */
+    public function salaireDeBase(): array
+    {
+        $grade = $this->grade;
+
+        return match (true) {
+            $this->salaire_base !== null => ['montant' => (float) $this->salaire_base, 'devise' => $this->devise_salaire ?: 'CDF', 'par_jour' => false, 'origine' => 'agent'],
+            $this->sansSalaireDeGrille() => ['montant' => 0.0, 'devise' => 'CDF', 'par_jour' => false, 'origine' => 'regime'],
+            $grade && (float) $grade->salaire_base > 0 => ['montant' => (float) $grade->salaire_base, 'devise' => $grade->devise, 'par_jour' => $grade->par_jour, 'origine' => 'grade'],
+            default => ['montant' => (float) ($this->categorie?->salaire_base ?? 0), 'devise' => $this->categorie?->devise ?? 'CDF', 'par_jour' => false, 'origine' => 'categorie'],
         };
     }
 

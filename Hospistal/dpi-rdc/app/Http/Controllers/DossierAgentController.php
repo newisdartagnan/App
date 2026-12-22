@@ -6,12 +6,14 @@ use App\Http\Controllers\Concerns\OutilsDeGestion;
 use App\Models\AbsenceAgent;
 use App\Models\Agent;
 use App\Models\BulletinPaie;
+use App\Services\EnvoiBulletinService;
 use App\Services\PaieService;
 use App\Services\PersonnelService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Mon dossier : ce que chaque agent voit de lui-même — ses bulletins, ses
@@ -23,7 +25,7 @@ class DossierAgentController extends Controller
 
     private function agent(): ?Agent
     {
-        return Agent::with(['categorie', 'service'])->where('user_id', auth()->id())->first();
+        return Agent::with(['categorie', 'grade', 'service'])->where('user_id', auth()->id())->first();
     }
 
     public function index(PersonnelService $personnel): View
@@ -44,9 +46,24 @@ class DossierAgentController extends Controller
 
     public function bulletin(BulletinPaie $bulletin): View
     {
-        abort_unless($bulletin->agent?->user_id === auth()->id() && $bulletin->periode->statut !== 'brouillon', 403, 'Ce bulletin n\'est pas le vôtre.');
+        $this->exigerLeSien($bulletin);
 
-        return view('paie.bulletins-imprimer', ['bulletins' => collect([$bulletin->load(['lignes.rubrique', 'agent', 'periode', 'service'])]), 'periode' => $bulletin->periode]);
+        return view('paie.bulletins-imprimer', [
+            'bulletins' => collect([$bulletin->load(['lignes.rubrique', 'agent', 'periode', 'service'])]), 'periode' => $bulletin->periode,
+            'pdf' => route('compte.bulletin.pdf', $bulletin),
+        ]);
+    }
+
+    public function bulletinPdf(BulletinPaie $bulletin, EnvoiBulletinService $envois): Response
+    {
+        $this->exigerLeSien($bulletin);
+
+        return $envois->telecharger($bulletin);
+    }
+
+    private function exigerLeSien(BulletinPaie $bulletin): void
+    {
+        abort_unless($bulletin->agent?->user_id === auth()->id() && $bulletin->periode->statut !== 'brouillon', 403, 'Ce bulletin n\'est pas le vôtre.');
     }
 
     public function demanderConge(Request $request, PersonnelService $personnel): RedirectResponse

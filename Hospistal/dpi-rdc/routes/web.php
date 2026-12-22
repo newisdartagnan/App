@@ -269,6 +269,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/categories', 'categories')->name('categories');
         Route::post('/categories', 'enregistrerCategorie')->name('categories.store');
         Route::put('/categories/{categorie}', 'enregistrerCategorie')->name('categories.update');
+        Route::get('/classification', 'classification')->name('classification');
+        Route::post('/classification', 'enregistrerGrade')->name('classification.store');
+        Route::put('/classification/{grade}', 'enregistrerGrade')->name('classification.update')->whereUuid('grade');
+        Route::post('/classer', 'classer')->name('classer');
         Route::post('/rubriques', 'enregistrerRubrique')->name('rubriques.store');
         Route::put('/rubriques/{rubrique}', 'enregistrerRubrique')->name('rubriques.update');
         Route::get('/contrats/{contrat}/document', 'documentContrat')->name('contrats.document');
@@ -290,7 +294,10 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/avances/{avance}/decision', 'deciderAvance')->name('avances.decider');
         Route::get('/taux', 'reglages')->name('reglages');
         Route::post('/taux', 'enregistrerReglages')->name('reglages.store');
+        Route::post('/taux/essai-courriel', 'essayerCourriel')->name('reglages.essai')->middleware('throttle:6,1');
         Route::get('/bulletins/{bulletin}', 'bulletin')->name('bulletin');
+        Route::get('/bulletins/{bulletin}/pdf', 'bulletinPdf')->name('bulletin.pdf');
+        Route::post('/bulletins/{bulletin}/envoyer', 'envoyerBulletin')->name('bulletin.envoyer');
         Route::get('/{periode}', 'show')->name('show')->whereUuid('periode');
         Route::post('/{periode}/recalculer', 'recalculer')->name('recalculer')->whereUuid('periode');
         Route::post('/{periode}/valider', 'valider')->name('valider')->whereUuid('periode');
@@ -298,6 +305,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/{periode}/elements', 'ajouterVariable')->name('variables.store')->whereUuid('periode');
         Route::delete('/{periode}/elements/{variable}', 'retirerVariable')->name('variables.destroy')->whereUuid('periode');
         Route::get('/{periode}/bulletins', 'bulletins')->name('bulletins')->whereUuid('periode');
+        Route::post('/{periode}/envoyer', 'envoyerBulletins')->name('envoyer')->whereUuid('periode');
         Route::get('/{periode}/livre', 'livre')->name('livre')->whereUuid('periode');
         Route::get('/{periode}/paiements', 'paiements')->name('paiements')->whereUuid('periode');
         Route::get('/{periode}/declarations', 'declarations')->name('declarations')->whereUuid('periode');
@@ -482,6 +490,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/mon-compte/mot-de-passe', [CompteController::class, 'motDePasse'])->name('compte.mot-de-passe');
     Route::get('/mon-dossier', [DossierAgentController::class, 'index'])->name('compte.dossier');
     Route::get('/mon-dossier/bulletins/{bulletin}', [DossierAgentController::class, 'bulletin'])->name('compte.bulletin');
+    Route::get('/mon-dossier/bulletins/{bulletin}/pdf', [DossierAgentController::class, 'bulletinPdf'])->name('compte.bulletin.pdf');
     Route::post('/mon-dossier/conges', [DossierAgentController::class, 'demanderConge'])->name('compte.conges.store');
     Route::post('/mon-dossier/avances', [DossierAgentController::class, 'demanderAvance'])->name('compte.avances.store');
     Route::get('/photos/agents/{user}', [CompteController::class, 'voirPhoto'])->name('compte.photo');

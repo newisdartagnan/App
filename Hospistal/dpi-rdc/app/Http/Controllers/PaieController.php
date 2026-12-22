@@ -10,6 +10,7 @@ use App\Models\PeriodePaie;
 use App\Models\RubriquePaie;
 use App\Models\VariablePaie;
 use App\Services\DeviseService;
+use App\Services\EnvoiBulletinService;
 use App\Services\PaieService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class PaieController extends Controller
 {
     use OutilsDeGestion;
 
-    public function __construct(private readonly PaieService $paie) {}
+    public function __construct(private readonly PaieService $paie, private readonly EnvoiBulletinService $envois) {}
 
     public function index(): View
     {
@@ -54,7 +55,7 @@ class PaieController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('paie.show', $periode)->with('success', "Paie de {$periode->libelleMois()} préparée : {$periode->effectif} bulletin(s) à vérifier.");
+        return redirect()->route('paie.show', $periode)->with('success', "Paie {$periode->duMois()} préparée : {$periode->effectif} bulletin(s) à vérifier.");
     }
 
     public function show(Request $request, PeriodePaie $periode): View
@@ -62,10 +63,18 @@ class PaieController extends Controller
         $this->autoriser('paie.preparer', 'paie.valider');
         $categorie = \Illuminate\Support\Str::isUuid((string) $request->query('categorie')) ? $request->query('categorie') : null;
 
+        $grade = (string) $request->query('grade');
+        $grade = \Illuminate\Support\Str::isUuid($grade) || $grade === 'aucune' ? $grade : null;
+
         return view('paie.show', [
             'periode' => $periode->load(['prepareePar', 'valideePar']),
             'categories' => $this->paie->parCategorie($periode),
+            'grades' => $this->paie->parGrade($periode), 'grade' => $grade,
+            'envois' => $periode->estModifiable() ? null : $this->envois->bilan($periode), 'envoiPret' => $this->envois->pret(),
             'bulletins' => $periode->bulletins()->with(['agent', 'service'])->when($categorie, fn ($q) => $q->where('categorie_agent_id', $categorie))
+                ->when($grade, fn ($q) => $grade === 'aucune' ? $q->whereNull('grade_agent_id') : $q->where('grade_agent_id', $grade))
+                ->when($request->query('envoi') === 'echec', fn ($q) => $q->where('envoi_statut', 'echec'))
+                ->when($request->query('envoi') === 'sans-adresse', fn ($q) => $q->whereHas('agent', fn ($a) => $a->whereNull('email')->orWhere('email', '')))
                 ->when($request->boolean('anomalies'), fn ($q) => $q->whereNotNull('anomalie'))->orderBy('numero')->paginate(50)->withQueryString(),
             'anomalies' => $periode->bulletins()->whereNotNull('anomalie')->count(),
             'depenses' => $periode->depenses()->with('compte')->where('statut', '<>', 'rejetee')->orderBy('numero')->get(),
@@ -136,7 +145,32 @@ class PaieController extends Controller
     {
         $this->autoriser('paie.preparer', 'paie.valider');
 
-        return view('paie.bulletins-imprimer', ['bulletins' => collect([$bulletin->load(['lignes.rubrique', 'agent', 'periode', 'service'])]), 'periode' => $bulletin->periode]);
+        return view('paie.bulletins-imprimer', [
+            'bulletins' => collect([$bulletin->load(['lignes.rubrique', 'agent', 'periode', 'service'])]), 'periode' => $bulletin->periode,
+            'pdf' => route('paie.bulletin.pdf', $bulletin),
+        ]);
+    }
+
+    public function bulletinPdf(BulletinPaie $bulletin): Response
+    {
+        $this->autoriser('paie.preparer', 'paie.valider');
+
+        return $this->envois->telecharger($bulletin);
+    }
+
+    public function envoyerBulletin(BulletinPaie $bulletin): RedirectResponse
+    {
+        $this->autoriser('paie.preparer', 'paie.valider');
+
+        return $this->tenter(fn () => $this->envois->envoyer($bulletin->load(['agent', 'periode'])), "Bulletin de {$bulletin->agent?->nom_complet} mis à l'envoi.");
+    }
+
+    /** Tous les bulletins de la paie, à ceux qui ont une adresse. */
+    public function envoyerBulletins(PeriodePaie $periode): RedirectResponse
+    {
+        $this->autoriser('paie.preparer', 'paie.valider');
+
+        return $this->tenter(fn () => $this->envois->envoyerTous($periode), fn ($n) => $n ? "{$n} bulletin(s) mis à l'envoi. Rechargez la page pour suivre leur départ." : 'Aucun bulletin à envoyer : tous sont partis, ou leur agent n\'a pas d\'adresse.');
     }
 
     /** Tous les bulletins d'une catégorie, un par page. */
@@ -148,6 +182,7 @@ class PaieController extends Controller
             'periode' => $periode,
             'bulletins' => $periode->bulletins()->with(['lignes.rubrique', 'agent', 'service'])
                 ->when(\Illuminate\Support\Str::isUuid((string) $request->query('categorie')), fn ($q) => $q->where('categorie_agent_id', $request->query('categorie')))
+                ->when(\Illuminate\Support\Str::isUuid((string) $request->query('grade')), fn ($q) => $q->where('grade_agent_id', $request->query('grade')))
                 ->orderBy('categorie_libelle')->orderBy('numero')->get()->each->setRelation('periode', $periode),
         ]);
     }
@@ -160,9 +195,9 @@ class PaieController extends Controller
 
         if ($request->query('format') === 'csv') {
             return $this->csv("livre_paie_{$periode->mois}",
-                ['Bulletin', 'Matricule', 'Agent', 'Catégorie', 'Service', 'Jours payés', 'Salaire de base', 'Brut', 'CNSS', 'IPR', 'Avances', 'Autres retenues', 'Net', 'CNSS hôpital', 'INPP', 'ONEM', 'Coût total', 'Mode de paiement'],
-                $bulletins->map(fn ($b) => [$b->numero, $b->agent?->matricule, $b->agent?->nom_complet, $b->categorie_libelle, $b->service?->nom, (float) $b->jours_payes, (float) $b->salaire_base, (float) $b->brut,
-                    (float) $b->cnss_agent, (float) $b->ipr, (float) $b->avances, (float) $b->autres_retenues, (float) $b->net, (float) $b->cnss_patronale, (float) $b->inpp, (float) $b->onem, $b->coutTotal(), Agent::MODES_PAIEMENT[$b->mode_paiement] ?? '']));
+                ['Bulletin', 'Matricule', 'Agent', 'Catégorie', 'Classification', 'Service', 'Jours payés', 'Salaire de base', 'Brut', 'CNSS', 'IPR', 'Avances', 'Autres retenues', 'Net', 'CNSS hôpital', 'INPP', 'ONEM', 'Coût total', 'Mode de paiement', 'Payé en', 'Net dans cette monnaie'],
+                $bulletins->map(fn ($b) => [$b->numero, $b->agent?->matricule, $b->agent?->nom_complet, $b->categorie_libelle, $b->grade_libelle, $b->service?->nom, (float) $b->jours_payes, (float) $b->salaire_base, (float) $b->brut,
+                    (float) $b->cnss_agent, (float) $b->ipr, (float) $b->avances, (float) $b->autres_retenues, (float) $b->net, (float) $b->cnss_patronale, (float) $b->inpp, (float) $b->onem, $b->coutTotal(), Agent::MODES_PAIEMENT[$b->mode_paiement] ?? '', $b->devise, (float) $b->net_devise]));
         }
 
         return view('paie.livre-imprimer', ['periode' => $periode, 'groupes' => $bulletins->groupBy(fn ($b) => $b->categorie_libelle ?? 'Sans catégorie'), 'bulletins' => $bulletins]);
@@ -178,8 +213,8 @@ class PaieController extends Controller
             ->orderBy('categorie_libelle')->orderBy('numero')->get();
 
         if ($request->query('format') === 'csv') {
-            return $this->csv("paiements_{$mode}_{$periode->mois}", ['Matricule', 'Bénéficiaire', 'Compte ou numéro', 'Montant (CDF)', 'Motif'],
-                $bulletins->map(fn ($b) => [$b->agent?->matricule, $b->agent?->nom_complet, $b->coordonnees_paiement, (float) $b->net, 'Paie '.$periode->mois]));
+            return $this->csv("paiements_{$mode}_{$periode->mois}", ['Matricule', 'Bénéficiaire', 'Compte ou numéro', 'Montant', 'Devise', 'Motif'],
+                $bulletins->map(fn ($b) => [$b->agent?->matricule, $b->agent?->nom_complet, $b->coordonnees_paiement, (float) $b->net_devise, $b->devise, 'Paie '.$periode->mois]));
         }
 
         return view('paie.paiements-imprimer', ['periode' => $periode, 'mode' => $mode, 'bulletins' => $bulletins]);
@@ -222,9 +257,12 @@ class PaieController extends Controller
         $d = $request->validate([
             'agent_id' => 'required|uuid|exists:agents,id', 'montant' => 'required|numeric|min:1', 'mensualites' => 'required|integer|min:1|max:24',
             'premiere_retenue' => ['required', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'], 'motif' => 'nullable|string|max:1000',
+            'type' => ['nullable', \Illuminate\Validation\Rule::in(array_keys(AvanceSalaire::TYPES))],
         ]);
+        $type = $d['type'] ?? 'avance';
 
-        return $this->tenter(fn () => $this->paie->demanderAvance(Agent::findOrFail($d['agent_id']), (float) $d['montant'], (int) $d['mensualites'], $d['premiere_retenue'], $d['motif'] ?? null),
+        // Une quinzaine se reprend toujours en une fois, à la fin du mois.
+        return $this->tenter(fn () => $this->paie->demanderAvance(Agent::findOrFail($d['agent_id']), (float) $d['montant'], $type === 'quinzaine' ? 1 : (int) $d['mensualites'], $d['premiere_retenue'], $d['motif'] ?? null, $type),
             fn ($a) => "Demande {$a->numero} enregistrée : elle attend l'accord de la direction.");
     }
 
@@ -250,6 +288,7 @@ class PaieController extends Controller
                 'ipr' => $ipr = $this->paie->ipr($brut - $cnss, 0, $this->paie->reglages()), 'net' => $brut - $cnss - $ipr,
             ]),
             'usd' => app(DeviseService::class)->taux('USD'),
+            'envoiPret' => $this->envois->pret(), 'expediteur' => $this->envois->expediteur(),
         ]);
     }
 
@@ -261,6 +300,8 @@ class PaieController extends Controller
             'inpp' => 'required|numeric|min:0|max:20', 'onem' => 'required|numeric|min:0|max:20',
             'ipr_plafond' => 'required|numeric|min:0|max:100', 'ipr_minimum' => 'required|numeric|min:0',
             'ipr_reduction' => 'required|numeric|min:0|max:20', 'ipr_max_personnes' => 'required|integer|min:0|max:30',
+            'jours_mois' => 'required|integer|min:0|max:31', 'devise_bulletin' => 'required|in:CDF,USD',
+            'arrondi_cdf' => 'required|numeric|min:1|max:5000', 'arrondi_usd' => 'required|numeric|min:0.01|max:20',
             'tranches' => 'required|array|min:1|max:10', 'tranches.*.jusqua' => 'nullable|numeric|min:0', 'tranches.*.taux' => 'nullable|numeric|min:0|max:100',
         ]);
 
@@ -274,10 +315,19 @@ class PaieController extends Controller
         $tranches = $bornees->push($libres->first())->map(fn ($t) => ['jusqua' => filled($t['jusqua'] ?? null) ? (float) $t['jusqua'] : null, 'taux' => (float) $t['taux']])->all();
 
         $this->paie->regler([
-            ...array_map('floatval', collect($d)->except(['tranches', 'ipr_max_personnes'])->all()),
+            ...array_map('floatval', collect($d)->except(['tranches', 'ipr_max_personnes', 'jours_mois', 'devise_bulletin'])->all()),
             'ipr_max_personnes' => (int) $d['ipr_max_personnes'], 'ipr_tranches' => $tranches,
+            'jours_mois' => (int) $d['jours_mois'], 'devise_bulletin' => $d['devise_bulletin'],
         ], $request->boolean('confirmer'));
 
-        return back()->with('success', $request->boolean('confirmer') ? 'Taux enregistrés et confirmés : les paies peuvent être validées.' : 'Taux enregistrés. Il reste à les confirmer avant de valider une paie.');
+        return back()->with('success', $this->paie->confirmation() ? 'Réglages enregistrés, taux confirmés : les paies peuvent être validées.' : 'Taux enregistrés. Il reste à les confirmer avant de valider une paie.');
+    }
+
+    public function essayerCourriel(Request $request): RedirectResponse
+    {
+        $this->autoriser('paie.preparer', 'paie.valider');
+        $d = $request->validate(['adresse' => 'required|email|max:150']);
+
+        return $this->tenter(fn () => $this->envois->essayer($d['adresse']), "Message d'essai envoyé à {$d['adresse']}. S'il n'arrive pas, regardez aussi les indésirables.");
     }
 }
